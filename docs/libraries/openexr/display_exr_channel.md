@@ -1,71 +1,78 @@
-# Display EXR Channel 算子节点
+# Display EXR Channel {: #display-exr-channel }
 
-**自由组合 1 至 4 个独立的 EXR 通道数据，将其融合成标准的 8 位 sRGB 或 RGBA PNG 预览图像；支持通过透明度遮罩在自定义背景底图上执行 Alpha 复合打样。**
+**将 1–4 个独立的 EXR 通道组合为 8 位 RGB 或 RGBA PNG，并可选在背景图像上进行 Alpha 合成。**
 
 算子所属分类：`EXR`
 
 ---
 
-## 核心速查 (TL;DR)
+## 核心速查 (TL;DR) {: #tldr }
 
-- 提供 R、G、B、A 四个独立的通道输入插槽，每个插槽均接受一个 `EXRChannelArtifact` 通道凭据——**通道可以跨越不同的 EXR 物理文件或不同的 Part 图层自由跨界拼装**；
-- 未连入的 RGB 通道会自动填充为零（纯黑）；一旦连入 `channel_a` 插槽，输出图像将自动升级为 RGBA 格式并激活下游的 Alpha 复合逻辑；
-- **至少需要连入一个 RGB 插槽**；且所有连入该节点的通道必须具备**完全相同的像素分辨率**（长宽一致）；
-- 拥有与 [Display EXR Part](display_exr_part.md) 完全一致的色彩管理体系：支持基础色调映射 (`basic`) 或工业级 OCIO 色彩流水线 (`ocio`)。
+- 每个插槽（R、G、B、A）均接受一个 `EXRChannelArtifact` 且均为可选项——通道可以来自不同的 EXR 文件或不同的部件 (parts)。
+- 未连接的 RGB 插槽会填充为零；连接 A 插槽会生成 RGBA 输出，或者在连接了 `background` 时生成合成在背景之上的不透明 RGB 图像。
+- 至少必须连接一个 RGB 插槽，且所有已连接的通道必须具有相同的像素尺寸。
+- 色彩管理与 [Display EXR Part](display_exr_part.md) 相同：`basic` 显示变换，或通过已连接的 `OCIOColorParamsArtifact` 使用 `ocio`。
 
 ---
 
-## 典型工作流编排拓扑
+## 典型工作流编排拓扑 {: #typical-workflow-position }
 
 ```text
-[Load EXR 节点 (提取散装通道)] → [Display EXR Channel 节点] → (标准 ImageUrlArtifact 图像输出端)
+Load EXR (channel outputs) → [Display EXR Channel] → (image output)
+Read EXR (channels) → Get From List → [Display EXR Channel]
 ```
 
+## 节点预览 {: #node-preview }
+
+<!-- TODO: add ../assets/display-exr-channel.png screenshot -->
+
 ---
 
-## 输入端口规范 (Inputs)
+## 输入端口规范 (Inputs) {: #inputs }
 
-| 端口名称 | 数据类型 | 是否必填 | 详细功能与业务规范说明 |
+| 名称 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `channel_r` | `EXRChannelArtifact` | 否 | 映射到红色像素平面的 EXR 原生物理通道。 |
-| `channel_g` | `EXRChannelArtifact` | 否 | 映射到绿色像素平面的 EXR 原生物理通道。 |
-| `channel_b` | `EXRChannelArtifact` | 否 | 映射到蓝色像素平面的 EXR 原生物理通道。 |
-| `channel_a` | `EXRChannelArtifact` | 否 | 充当透明度 Alpha 遮罩的通道。连入后输出升级为 RGBA。 |
-| `exposure` | `float` | 否 | 在色彩转换前施加的 EV 摄影档位曝光补偿（范围 `[-10.0, +10.0]`，默认 `0.0`）。 |
-| `color_params` | `OCIOColorParamsArtifact` | 否 | 来自 [OCIO Color Parameters](../opencolorio/ocio_color_parameters.md)。在 `color_mode: ocio` 模式下为**强制必填项**。 |
-| `background` | `ImageArtifact \| ImageUrlArtifact \| str` | 否 | 用于承载 A-over-B 传统影视合成的背景底图。若未接入 `channel_a`，该输入将被安全忽略。 |
+| `channel_r` | `EXRChannelArtifact` | 否 | 映射到红色平面的通道。 |
+| `channel_g` | `EXRChannelArtifact` | 否 | 映射到绿色平面的通道。 |
+| `channel_b` | `EXRChannelArtifact` | 否 | 映射到蓝色平面的通道。 |
+| `channel_a` | `EXRChannelArtifact` | 否 | 用作 Alpha 的通道。连接后输出为 RGBA（除非合成了 `background`）。 |
+| `exposure` | `float` | 否 | 在显示变换或 OCIO 变换之前应用的曝光值（以 EV 档位为单位）。范围为 −10 到 +10，默认值为 `0.0`。 |
+| `color_params` | `OCIOColorParamsArtifact` | 否 | 来自 [OCIO Color Parameters](../opencolorio/ocio_color_parameters.md)。当 `color_mode` 为 `ocio` 时必填。 |
+| `background` | `ImageArtifact \| ImageUrlArtifact \| str` | 否 | 用于 A-over-B 合成的背景图像。未连接 Alpha 通道时会被忽略。 |
 
 ---
 
-## 输出端口矩阵 (Outputs)
+## 输出端口矩阵 (Outputs) {: #outputs }
 
-| 端口名称 | 数据类型 | 详细功能与业务规范说明 |
-| :--- | :--- | :--- |
-| `image` | `ImageUrlArtifact` | 8 位 sRGB 或 RGBA PNG 监视图像，可直接在画布中呈现。 |
-| `output_file` | `str` | 生成的临时 PNG 磁盘文件的绝对物理路径。 |
-
----
-
-## 属性参数调优 (Parameters)
-
-| 参数名称 | 数据类型 | 默认值 | 详细业务功能与调优说明 |
-| :--- | :--- | :--- | :--- |
-| `color_mode` | 下拉枚举 (`basic \| ocio`) | 安装了 OCIO 库时默认为 `ocio`，否则为 `basic` | 色彩解算模式：`basic` 采用本地色调曲线；`ocio` 采用全流程工业级色彩管理。 |
-| `tone_mapping` | 下拉枚举 (`filmic \| linear`) | `filmic` | 在 `basic` 模式下生效。`filmic` 施加 Narkowicz 2015 电影级胶片感曲线；`linear` 则直接暴力截断溢出高光。 |
+| 名称 | 类型 | 说明 |
+| ------- | ------------------ | ------------------------------------------------------------------------------------------ |
+| `image` | `ImageUrlArtifact` | 使用所选显示变换编码的 8 位 RGB 或 RGBA PNG，用于在画布中显示。 |
 
 ---
 
-## 避坑技巧与最佳实践 (Tips & pitfalls)
+## 属性参数调优 (Parameters) {: #parameters }
 
-- **RGB 插槽不能全空**：严禁仅连接单个 Alpha 通道而将 RGB 全部留空，这种情况下节点会拒绝执行。
-- **跨通道几何分辨率必须严格等同**：若试图将一个 4K 的基础色彩通道与一个 1080p 的粗糙深度图直接混编，节点会抛出几何维度冲突异常——请预先在上游完成重采样或画幅适配。
-- **排查 AOV 与通道分离调试的神器**：非常适合用于在视口中单独审查特定的辅助渲染通道（如单独将 `depth` 深度图连入 `channel_r` 进行灰阶审查；或将三维空间法线 `normal.x`、`normal.y`、`normal.z` 重新打包为完整的彩色法线贴图）。
-- **背景打样依赖 Alpha 激活**：当且仅当 `channel_a` 成功接入了有效的遮罩数据时，`background` 输入的底图才会参与 Over 运算合成。
+| 名称 | 类型 | 默认值 | 说明 |
+| --------------------- | ---------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `color_mode` | `basic \| ocio` | 如果已安装 OpenColorIO 算子库则为 `ocio`，否则为 `basic` | `basic` 使用本地显示变换；`ocio` 使用已连接的 `OCIOColorParamsArtifact`。 |
+| `tone_mapping` | `sRGB \| rec709 \| rec1886 \| raw` | `sRGB` | 当 `color_mode` 为 `basic` 时的显示变换。请参阅 [OpenColorIO 集成](index.md#opencolorio-integration)。在 `ocio` 模式下隐藏。 |
+| `embed_color_profile` | `bool` | `false` | 嵌入指明该显示变换的 ICC 配置文件，以便支持色彩管理的查看器正确显示 `rec709`/`rec1886`/`raw`。在 `ocio` 模式下隐藏。 |
+| `output_file` | `str` | `display_exr_channel.png` | 保存的目标文件名，会解析到项目的输出位置。保存位置由 `image` 携带。 |
 
 ---
 
-## 推荐延伸阅读
+## 避坑技巧与最佳实践 (Tips & pitfalls) {: #tips-pitfalls }
 
-- [Load EXR 算子节点](load_exr.md) — 负责读取多通道 EXR 结构并输出通道凭据
-- [Display EXR Part 算子节点](display_exr_part.md) — 自动化渲染整个图层分块
-- [Save EXR 算子节点](save_exr.md) — 将拼装后的多通道数据重新归档写入 EXR 文件
+- **至少连接一个 RGB 通道。** 仅连接 Alpha 通道而将 R、G、B 全部留空是不受支持的，会导致节点报错失败。
+- **所有已连接通道的尺寸必须一致。** 混用不同分辨率的通道会导致失败——请先在上游重新缩放。
+- **非常适合检查 AOV。** 将单个 AOV 通道（如 `depth` 或 `normal.x`）连接到 `channel_r` 可在红黑灰阶中将其可视化，或者将 `normal.x/y/z` 组装到 RGB 中。
+- **背景合成需要 Alpha。** 除非连接了 `channel_a`，否则 `background` 输入会被静默忽略。
+- **在 `basic` 模式下，背景在线性光下混合。** 背景会作为 sRGB 读取，在线性光下与 EXR 混合，然后通过相同的显示变换显示。使用 `sRGB` 时看起来没有变化；`rec709` 和 `rec1886` 会使其略有偏移，而 `raw` 会使其看起来暗得多（除非查看器应用了嵌入的配置文件）。
+
+---
+
+## 推荐延伸阅读 {: #see-also }
+
+- [Load EXR](load_exr.md) — 提供通道输入。
+- [Display EXR Part](display_exr_part.md) — 自动渲染完整部件。
+- [Save EXR](save_exr.md) — 将组装好的通道写回 EXR 文件。

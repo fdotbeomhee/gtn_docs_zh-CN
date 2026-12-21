@@ -1,58 +1,60 @@
-# 禁用客户端自动更新 (Disabling App Updates)
+# 禁用应用更新 (Disabling App Updates) {: #disabling-app-updates }
 
-IT 管理员可以通过在终端设备操作系统级配置 `policy.json` 策略文件，彻底禁用 Griptape Nodes Desktop 桌面客户端的自动更新功能。当企业组织需要统一分发经内部安全审查与兼容性测试的受控应用版本，而非允许每个客户端自行更新升级时，应使用该策略。
+管理员可以通过机器级别的 `policy.json` 文件禁用 Griptape Nodes Desktop 更新。当您的组织统一分发经批准的应用版本、而不是让每个安装实例自行更新时，请使用此功能。
 
-该特性需要 Griptape Nodes Desktop 0.24.0 或更高版本支持。更早的版本将直接忽略此文件。
+此功能需要 Griptape Nodes Desktop 0.24.0 或更高版本。早期版本会忽略该文件。
 
-## 创建策略文件 (Create the policy file)
+## 创建策略文件 {: #create-the-policy-file }
 
-创建内容如下的 `policy.json` 文件：
+创建包含以下内容的 `policy.json`：
 
 ```json
 { "disableUpdates": true }
 ```
 
-将该文件放置在目标操作系统对应的固定路径下：
+将其放置在目标机器操作系统对应的路径下：
 
-| 操作系统平台 | 文件路径 |
-| -------- | -------------------------------------------------------------------- |
-| macOS    | `/Library/Application Support/ai.griptape.nodes.desktop/policy.json` |
-| Windows  | `%ProgramData%\GriptapeNodes\policy.json`                            |
-| Linux    | `/etc/griptape-nodes-desktop/policy.json`                            |
+| 平台    | 路径                                                                 |
+| ------- | -------------------------------------------------------------------- |
+| macOS   | `/Library/Application Support/ai.griptape.nodes.desktop/policy.json` |
+| Windows | `%ProgramData%\GriptapeNodes\policy.json`                            |
+| Linux   | `/etc/griptape-nodes-desktop/policy.json`                            |
 
-应用程序本身不会主动创建上述目录或策略文件。请在用户首次启动客户端之前，由管理员手动创建或通过系统镜像制作工具、企业设备管理系统 (MDM) 统一分发写入。若客户端当前正在运行，请先将其完全退出。
+应用程序不会自动创建该目录或文件。请在用户首次启动应用之前，手动或通过系统镜像、设备管理系统创建目录和文件。如果应用已在运行，请先将其退出。
 
-客户端仅在冷启动时读取一次策略文件。对该文件的任何修改将在下一次启动客户端时生效。
+应用在启动时会读取一次该策略。对文件的修改将在应用下次启动时生效。
 
-## 客户端用户界面呈现 (What users see)
+若仅需在单次运行中禁用更新，请使用 [`GTN_DESKTOP_DISABLE_UPDATES`](../guides/desktop/environment_variables.md)。它无法重新启用已被 `policy.json` 禁用的更新。
 
-![客户端设置中 Updates 模块呈现“Updates are disabled by your organization”，且 Check for Updates 按钮、Update Behavior 菜单与 Release Channel 菜单均已被禁用置灰](../assets/img/enterprise/disabling_app_updates-updates_disabled.png)
+## 用户看到的界面 {: #what-users-see }
 
-在客户端“应用设置 (App Settings)”面板中，会明确提示 **Updates are disabled by your organization**（更新已由您的组织禁用）。以下管控项将被强制禁用且不可点击：
+![App Settings 的 Updates 部分，在已禁用的 Check for Updates 按钮、Update Behavior 菜单和 Release Channel 菜单上方显示“Updates are disabled by your organization”消息](../assets/img/enterprise/disabling_app_updates-updates_disabled.png)
 
-- **Check for Updates**（检查更新）
-- **Update Behavior**（更新行为模式）
-- **Release Channel**（发布通道）
+App Settings（应用设置）会显示 **Updates are disabled by your organization**。以下控件将被禁用：
 
-**Show release notes after updates**（更新后显示发行说明）选项依然保持可用；当管理员向机器分发并安装新版本后，客户端首次启动仍会展示对应版本的更新日志。
+- **Check for Updates**
+- **Update Behavior**
+- **Release Channel**
 
-如果用户在 macOS 应用程序主菜单或 Windows / Linux 的 **Help** 菜单中点击 **Check for Updates…**，客户端会弹出提示：**Updates are managed by your organization**（更新由您的组织统一托管）。
+**Show release notes after updates** 保持可用，并会在管理员安装新版本后显示发行说明。
 
-在该策略生效期间，客户端绝不会执行任何自动或由用户触发的更新检测，也不会向上游更新源服务发送任何网络轮询请求。
+如果用户在 macOS 的应用菜单或 Windows 和 Linux 的 **Help** 菜单中选择 **Check for Updates…**，应用会显示 **Updates are managed by your organization**。
 
-## 部署与安装客户端更新 (Install app updates)
+在策略启用期间，应用不会运行自动或用户发起的更新检查，也不会向更新源发送任何请求。
 
-在内置更新器被禁用后，企业 IT 管理员需将通过审查的官方安装包分发推送到各个受控工作站。由于策略文件存储在应用程序安装目录之外的系统公共路径中，因此直接覆盖安装新版本绝不会影响或删除该策略文件。新版本安装完成后，更新功能依然保持全局禁用状态。
+## 安装应用更新 {: #install-app-updates }
 
-终端用户依然可以在客户端内部自由安装与更新算子库（Node Libraries）以及模型权重。各桌面应用版本将继续稳定调用该版本内置绑定的引擎组件。
+禁用内置更新程序后，请将经批准的安装程序分发到受管机器。策略文件位于应用安装目录之外，因此在现有版本之上覆盖安装新版本不会移除该策略文件。安装后更新功能仍然保持禁用状态。
 
-## 恢复客户端自动更新 (Re-enable app updates)
+用户仍然可以在应用内部安装和更新节点库及模型。每个应用版本继续使用与该版本捆绑的引擎。
 
-若需重新开放客户端的自动更新功能，直接删除 `policy.json` 文件，或将其中的 `disableUpdates` 键值修改为 `false`，然后重启客户端即可。此时 Updates 模块将自动恢复机器先前配置的 **Update Behavior** 与 **Release Channel** 偏好设置。
+## 重新启用应用更新 {: #re-enable-app-updates }
 
-系统仅在识别到布尔字面量 `true` 时才会触发更新禁用。文件缺失、非法的 JSON 语法或任何其他值均会使更新控制权回归用户本地。未受企业统一纳管的独立个人机器无需配置策略文件。
+删除 `policy.json` 或将 `disableUpdates` 更改为 `false`，然后重启应用。Updates 部分将恢复使用该机器先前的 **Update Behavior** 和 **Release Channel** 设置。
 
-## 延伸阅读
+只有字面量 `true` 才会禁用更新。文件缺失、无效的 JSON 或任何其他值都会将更新保留为用户自主控制状态。非受管机器不需要策略文件。
 
-- [应用设置：更新](../guides/desktop/app_settings.md#updates) —— 更新行为与发布通道技术说明
-- [企业管理服务器 (Admin Server)](admin_server.md) —— 保持受管机器在纯内网中安全离线运行
+## 相关文档 {: #related }
+
+- [应用设置：更新 (App Settings: Updates)](../guides/desktop/app_settings.md#updates)：更新行为和发布通道
+- [管理服务器 (Admin Server)](admin_server.md)：使受管机器隔离于公共互联网之外

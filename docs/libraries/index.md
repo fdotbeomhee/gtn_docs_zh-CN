@@ -1,41 +1,56 @@
-# 算子库 (Node Libraries)
+# 节点库 (Node Libraries) {: #node-libraries }
 
-本节系统记录了各类**算子库 (Node Libraries)**——即可安装的扩展算子包，用于大幅拓展 Griptape Nodes 的原生能力边界。[标准基础算子库 (Standard Library)](../nodes/overview.md) 默认预装；其他所有专业算子库均托管在各自独立的 Git 代码仓库中，可通过图形编辑器的 **Libraries** 面板或 `gtn` 命令行 CLI 灵活集成。
+节点库（Node libraries）是用于扩展 Griptape Nodes 的可安装节点包。[标准节点库 (Standard Library)](../nodes/overview.md) 默认已安装。其他所有节点库均托管在各自独立的 Git 仓库中，可通过编辑器的 **Libraries** 面板或 `gtn` CLI 进行安装。
 
-关于算子库的安装、升级、依赖环境隔离机制以及“共享/独立”运行模式的深入说明，请参阅 [算子库管理手册](../guides/libraries.md)。
+关于安装、更新、依赖隔离以及进程隔离（process isolation）的工作原理，请参阅[节点库指南 (Libraries guide)](../guides/libraries.md)。
 
-## 已收录并提供文档支持的算子库
+## 节点库文档 (Library documentation) {: #library-documentation }
 
-| 算子库名称 | 算子数 | 核心业务定位与能力范畴 | 前置环境依赖与运行要求 |
-| :--- | :--- | :--- | :--- |
-| **[标准算子库 (Standard Library)](../nodes/overview.md)** | 284 | 开箱即用的核心基础算子——覆盖智能体、文本加工、图像生成、视频音效、列表字典处理、JSON 解析以及流程流控等 | 无（系统默认开箱即装） |
-| **[高级多媒体扩展库 (Advanced Media)](advanced_media/index.md)** | 28 | 本地多模态媒体生成与编辑——包含 Diffusion 扩散生图管线、图像/视频辅助前处理、LoRA 权重注入与面部精准检测 | 强烈推荐配备独立 GPU；需准备 Hugging Face 账号以拉取模型 |
-| **[OpenColorIO 影视色彩管理 (OCIO)](opencolorio/index.md)** | 2 | 基于 OCIO 工业配置规范的专业级色彩流转——电影、高端影视视效 (VFX) 与三维动画工业级色彩管理标杆 | 本地需备有 `.ocio` 配置文件（通过 `$OCIO` 环境变量或显式路径指定） |
-| **[OpenEXR 工业光魔高动态图层](openexr/index.md)** | 4 | 面向 VFX 与 HDR 高动态影像管线的多通道、多分块 OpenEXR 文件快速加载、元数据探查、视口回显与无损落盘 | 无（可深度与 OpenColorIO 色彩算子联动协作） |
-| **[Foundry Nuke 视效合成集成](nuke/index.md)** | 3 | 无头模式 (`nuke -t`) 调度本地现有 `.nk` 工程，并将 Griptape 工作流一键打包发布为带版本管理的商业级 Nuke Gizmo 插件 | 本机已安装 Foundry Nuke 并具备合法商业或个人许可证 |
-| **[Diffusers 模块化扩散管线](diffusers/index.md)** | 19 | 基于 🧨 Diffusers 体系的乐高化生图管线——将多模态扩散的不同阶段拆解为高度解耦、可自由连线组装的算子微元 | 需配备支持 CUDA (NVIDIA) 或 MPS (Apple Silicon) 的高性能硬件 |
+每个节点库的文档（包括每个节点的独立页面）随附在该节点库自身的 `docs/` 文件夹中。从引擎 0.110.0 版本开始，这些文档会直接显示在编辑器的 **Docs** 面板中。在旧版本引擎上，您可以在 GitHub 上阅读它们。这些页面均为纯 Markdown。部分节点库（如 Diffusers）的文档也会使用同一个文件夹构建并发布在本站点上。
 
-*注：以上并非完整穷尽清单——更多由官方团队或开源社区维护的丰富算子库，均已收录在官方的 [Griptape Nodes 算子库索引目录](https://github.com/griptape-ai/griptape-nodes-directory) 中。你亦可直接在图形界面的 **Add Library** 弹窗中点击 **Browse Community Libraries** 探索并即刻获取社区扩展。*
+- **[Standard Library](https://github.com/griptape-ai/griptape-nodes-library-standard)**：默认节点：智能体、文本、图像、视频、音频、列表、字典、JSON、执行流等。默认已安装。
+    [Docs 文件夹](https://github.com/griptape-ai/griptape-nodes-library-standard/tree/main/docs) | [docs/index.md](https://github.com/griptape-ai/griptape-nodes-library-standard/blob/main/docs/index.md) | [本站中文文档](../nodes/overview.md)
+- **[Diffusers](https://github.com/griptape-ai/griptape-nodes-library-diffusers)**：模块化 Diffusers 流水线。通过独立、可连接的扩散阶段构建媒体生成工作流。需要 GPU（CUDA 或 MPS）。
+    [本站文档](diffusers/index.md) | [Docs 文件夹](https://github.com/griptape-ai/griptape-nodes-library-diffusers/tree/main/docs)
+- **[Nuke](https://github.com/griptape-ai/griptape-nodes-library-nuke)**：从画布以无头（headless）方式运行 `.nk` 脚本，并将工作流发布为带版本管理的 Nuke gizmo。需要本地安装 Foundry Nuke 及有效许可证。
+    [Docs 文件夹](https://github.com/griptape-ai/griptape-nodes-library-nuke/tree/main/docs) | [docs/index.md](https://github.com/griptape-ai/griptape-nodes-library-nuke/blob/main/docs/index.md) | [本站中文文档](nuke/index.md)
+- **[OpenColorIO](https://github.com/griptape-ai/griptape-nodes-library-opencolorio)**：使用 OCIO 配置进行色彩管理，这是电影、VFX 和动画流水线的行业标准。需要 OCIO 配置文件。
+    [Docs 文件夹](https://github.com/griptape-ai/griptape-nodes-library-opencolorio/tree/main/docs) | [docs/index.md](https://github.com/griptape-ai/griptape-nodes-library-opencolorio/blob/main/docs/index.md) | [本站中文文档](opencolorio/index.md)
+- **[OpenEXR](https://github.com/griptape-ai/griptape-nodes-library-openexr)**：面向 VFX 和 HDR 图像工作流读取、检查、显示和保存 OpenEXR 文件及帧序列。需要引擎 0.104.0 或更高版本。
+    [Docs 文件夹](https://github.com/griptape-ai/griptape-nodes-library-openexr/tree/main/docs) | [docs/index.md](https://github.com/griptape-ai/griptape-nodes-library-openexr/blob/main/docs/index.md) | [本站中文文档](openexr/index.md)
 
-## 算子库通用安装途径
+## 已收录文档的节点库 {: #documented-libraries }
 
-**Standard Library** 会随引擎启动自动注册挂载，**Advanced Media Library** 则会在执行 `gtn init` 初始化向导时主动推荐安装。本页记录的其他所有专业算子库均遵循相同的标准化安装流：
+| 节点库                                            | 节点数 | 用途                                                                                       | 要求                                                     |
+| ------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
+| [Standard Library](../nodes/overview.md)          | 284    | 默认节点 —— 智能体、文本、图像、视频、音频、列表、字典、JSON、执行流等                     | 无（默认已安装）                                         |
+| [Advanced Media Library](advanced_media/index.md) | 28     | 本地媒体生成与处理 —— 扩散流水线、图像/视频辅助处理、LoRA、人脸检测                        | 推荐使用 GPU；下载模型需 Hugging Face 账号               |
+| [OpenColorIO](opencolorio/index.md)               | 2      | 使用 OCIO 配置进行专业色彩管理 —— 电影、VFX 和动画流水线的行业标准系统                     | OCIO 配置文件（`$OCIO` 环境变量或显式路径）              |
+| [OpenEXR](openexr/index.md)                       | 7      | 面向 VFX 和 HDR 图像工作流读取、检查、显示和保存 OpenEXR 文件及帧序列                      | 引擎 0.104.0 或更高版本（可选搭配 OpenColorIO 使用）     |
+| [Nuke](nuke/index.md)                             | 3      | 从画布以无头方式运行 `.nk` 脚本，并将工作流发布为带版本管理的 Nuke gizmo                   | 本地安装 Foundry Nuke 及有效许可证                       |
+| [Diffusers](diffusers/index.md)                   | 19     | 模块化 🧨 Diffusers 流水线 —— 通过独立、可连接的扩散阶段构建媒体生成工作流                 | GPU（CUDA 或 MPS）                                       |
 
-1. 在编辑器顶部菜单栏依次打开 **Manage → Library Management**；
-2. 点击 **Add Library** 并在输入框中粘贴目标算子库的 Git 仓库 URL（各算子库的具体仓库地址可参见对应概览页）；
-3. 点击 **Install**。引擎会自动执行 Git Clone，并在底层沙盒中为该算子库构建独立的 Python 隔离虚拟环境，静默安装所有三方依赖并完成算子元数据注册。
+更多第一方和社区节点库可在 [Griptape Nodes 目录 (directory)](https://github.com/griptape-ai/griptape-nodes-directory) 中找到。您也可以在编辑器的 **Add Library** 模态框中通过 **Browse Community Libraries** 按钮直接浏览它们。
 
-亦可通过系统命令行 CLI 极速安装：
+## 安装节点库 {: #installing-a-library }
+
+Standard Library 会自动注册。本页面上的其他所有节点库均采用相同的方式安装：
+
+1. 在编辑器中，打开 **Manage → Library Management**。
+1. 点击 **Add Library** 并粘贴该节点库的 Git URL。
+1. 点击 **Install**。引擎会克隆该仓库、将节点库的 Python 依赖安装到隔离的虚拟环境中，并注册其节点。
+
+或者从命令行安装：
 
 ```bash
 gtn libraries download <git_url>
 ```
 
-每个算子库的底层运行依赖均与引擎主核及其他算子库实现了强物理隔离，因此你可以完全放心地自由组合、交叉安装任意数量的算子库而无需担心 Python 依赖版本冲突。详细原理请参见 [算子库无缝共存保障机制](../guides/libraries.md#coexistence-guarantees)。
+每个节点库的依赖都与引擎以及其他所有节点库相互隔离，因此可以安全地组合安装任意节点库。详情请参阅[共存保障 (Coexistence guarantees)](../guides/libraries.md#coexistence-guarantees)。
 
-## 算子库文档组织规范与阅读脉络
+## 文档组织方式 {: #how-these-docs-are-organized }
 
-每个专业算子库文档均遵循严谨的工程化结构：
+每个节点库包含：
 
-- **概览索引页 (Overview)**：清晰阐述该算子库的架构设计初衷、安装指令、前置硬件与依赖凭据（环境变量、模型权限等）以及专用引擎配置项；
-- **算子专属技术参考页 (Per-node Reference)**：采用标准化规范排版，包含 TL;DR 核心速查、典型工作流编排拓扑、输入端口/输出端口矩阵、属性调优规范以及实战避坑指南。
+- **概览页面** —— 节点库的功能、安装方法、前置条件（环境变量、硬件、账号）及其设置项。
+- **逐节点参考页面** —— 采用统一格式，包含 TL;DR 速览、节点在工作流中的典型位置，以及输入/输出/参数表格。

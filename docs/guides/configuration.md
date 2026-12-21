@@ -1,197 +1,243 @@
-# 引擎系统配置 (Engine Configuration)
+# 引擎配置 (Engine Configuration) {: #engine-configuration }
 
-在个人工作站或服务器上运行 Griptape Nodes 执行引擎时，系统提供了一整套实用工具来灵活管理各项底层配置。随着工作流项目复杂度不断攀升，或需要与跨部门团队协同共享工程时，深入理解配置系统的加载机制、文件层级与环境变量覆盖顺序至关重要。
+在本地计算机上运行 Griptape Nodes 引擎时，系统提供了一系列用于管理配置设置的工具。在构建和管理复杂项目或与团队成员共享项目时，理解配置设置的加载方式至关重要。
 
-> 安装引导阶段，系统已自动为你执行过 `gtn init` 初始化。
+> 在安装期间，`gtn init` 已自动运行。
 
-> 若需要查找具体的某项配置键名，请参阅 [配置完全技术参考](../reference/configuration_reference.md)。该参考手册按业务模块系统列举了所有配置项的字段名、数据类型、默认缺省值、对应环境变量与详细技术说明。
+> 正在查找特定设置？[配置参考 (Configuration Reference)](../reference/configuration_reference.md) 按类别列出了每个设置及其类型、默认值、环境变量和说明。
 
----
+## 在编辑器中编辑设置 (Editing Settings in the Editor) {: #editing-settings-in-the-editor }
 
-## 在可视化编辑器中修改配置 {: #editing-settings-in-the-editor }
+修改设置的推荐方式是使用编辑器内置的**配置编辑器 (Configuration Editor)**：
 
-修改配置的最简捷推荐方式，是使用内置在编辑器顶部的 **配置编辑器 (Configuration Editor)**：
+1. 打开编辑器顶部栏中的 **Settings** 菜单，然后选择 **All Settings**。同一子菜单中还提供了直接入口（例如 **Engine Settings** 或 **Library Settings**），可在对应类别下直接打开配置编辑器。
+1. 在左侧边栏中选择一个类别——**Editor Settings**、**Engine Settings**、**File System**、**Libraries**、**Library Settings**、**MCP Servers**、**API Keys & Secrets**——或者使用顶部的搜索框按名称筛选设置。
+1. 修改值。配置编辑器会自动将其写入您的配置文件。
 
-1. 打开编辑器顶部菜单栏的 **Settings**（设置），选择 **All Settings**（所有设置）。该子菜单也提供了诸如 **Engine Settings**（引擎设置）或 **Library Settings**（算子库设置）等直达快捷入口；
-2. 在弹窗左侧导航栏中选择配置分类：**Editor Settings**（编辑器设置）、**Engine Settings**（引擎设置）、**File System**（文件系统）、**Libraries**（算子库）、**Library Settings**（算子库专属设置）、**MCP Servers**（MCP 服务）、**API Keys & Secrets**（密钥与机密管理），或直接在顶部搜索框中按名称实时过滤；
-3. 修改配置值后，配置编辑器会自动为你将修改同步持久化至底层的配置文件中。
+部分设置仅在引擎重启后生效——`static_server_base_url` 便是其中一例（请参阅[静态文件服务器配置](#static-file-server-configuration)）。
 
-需要注意的是：部分系统级底层配置项仅在引擎守护进程重启后才会重新加载生效，例如 `static_server_base_url` 静态文件服务根地址（详见下文的 [静态多媒体文件服务器配置](#static-file-server-configuration)）。
+本页其余部分将介绍底层机制：配置编辑器写入的文件和环境变量，以及它们的合并规则。仅当您需要自动化部署、无头 (headless) 运行或与团队共享配置时，才需要直接编辑这些文件。
 
-本文档的其余部分将深入剖析底层的配置存储逻辑：各个层级配置文件的物理路径、环境变量覆盖机制以及合并优先级裁决原则。通常仅在编写自动化部署脚本、无头集群静默调度或构建团队统一镜像环境时，才需要直接手写这些配置文件。
+## 配置加载 (Configuration Loading) {: #configuration-loading }
 
----
+Griptape Nodes 采用特定的搜索顺序从环境变量和配置文件中加载设置。理解这一过程是管理环境配置的关键。
 
-## 配置文件加载机制与合并优先级 (Configuration Loading)
+1. **环境变量 (`.env`)**
+    环境变量用于安全地存储 API 密钥等敏感机密信息。Griptape Nodes 会自动加载 env 文件，使这些密钥可供应用程序使用。
 
-Griptape Nodes 采用严格的搜索路径与优先级链路从环境变量和配置文件中逐级解析配置项。
+    - 主 `.env` 文件从引擎配置目录加载：`xdg_config_home() / "griptape_nodes" / ".env"`（通常为 `~/.config/griptape_nodes/.env`），或在设置了 `GTN_ENGINE_CONFIG_DIR` 变量时从 `GTN_ENGINE_CONFIG_DIR/.env` 加载。
+    - 该文件用于存放诸如 `GT_CLOUD_API_KEY`、`OPENAI_API_KEY` 之类的机密信息。
+    - 若要在不更改引擎启动的每个程序的 `XDG_*` 变量的情况下移动引擎自身的目录，请在引擎启动前将 `GTN_ENGINE_CONFIG_DIR`、`GTN_ENGINE_DATA_DIR` 或 `GTN_ENGINE_STATE_DIR` 设置为绝对路径。每个变量都会替换其所指定的整个 `griptape_nodes` 目录（配置、数据或状态），不会在其后追加任何子路径。相对路径值会被忽略。
 
-### 1. 环境变量与机密凭据 (`.env`)
+    > 您通常无需直接操作这些文件。Griptape Nodes 会通过其 Settings 对话框管理您的环境变量。
 
-环境变量用于安全存储 API 密钥等高敏感机密凭证。Griptape Nodes 会在启动时自动读取 env 文件，将机密安全注入到应用运行环境中：
+1. **配置文件 (`griptape_nodes_config.json`)**
+    配置文件保存了 Griptape Nodes 运行所需的重要信息（例如节点库的查找位置）以及用于自定义 Griptape Nodes 体验的用户首选项。
 
-- 主系统级 `.env` 文件从操作系统的用户配置根目录中读取：`xdg_config_home() / "griptape_nodes" / ".env"`（在 Linux/macOS 上通常为 `~/.config/griptape_nodes/.env`，Windows 上位于对应 AppData 路径）；
-- 该文件专门用于安全存储诸如 `GT_CLOUD_API_KEY`、`OPENAI_API_KEY` 等外部大模型调用凭据；
-- **提示**：通常无需手动编辑该文件，Griptape Nodes 在前端设置面板中提供了安全的操作界面。
+    - 如果未找到任何配置文件，Griptape Nodes 将使用内置默认值运行。
+    - 配置文件始终为 JSON 格式 (`griptape_nodes_config.json`)。设置最多从三个此类文件外加运行时覆盖项和环境变量中加载，并按优先级顺序合并：
+    - **加载顺序（编号较小的先加载；编号较大的覆盖前者）：**
+        1. **内置默认值 (Built-in defaults)** — 内置在应用程序中的默认值。
+        1. **用户配置 (User config)** — `~/.config/griptape_nodes/griptape_nodes_config.json`。当前计算机的全局设置。
+        1. **项目邻近配置 (Project-adjacent config)** — `<project_dir>/griptape_nodes_config.json`。当某个项目被设为活动状态时加载。可用于随项目文件一起分发共享的默认配置。
+        1. **工作区配置 (Workspace config)** — `<workspace_dir>/griptape_nodes_config.json`。在项目处于活动状态且其工作区解析完成后加载。若没有活动项目，则仅应用用户配置和环境变量。可用于配置优先于共享项目配置的单用户覆盖项。当工作区目录与项目目录相同时，该文件与项目邻近配置是同一个文件，不会重复加载两次。
+        1. **按项目工作区覆盖 (Per-project workspace override)** — 当活动项目的路径与（用户配置中的）`project_workspaces` 映射中的某个键匹配时，将应用该工作区目录。这仅会设置 `workspace_directory`，并覆盖上述配置文件中的任何值。由于没有文件保存该运行时状态，它在 `gtn self info` 中显示为 `runtime` 层，且在其处于活动状态时，通过设置修改 `workspace_directory` 不会改变它。项目模板自身的 `workspace_dir` 以及从父项目继承的工作区也以同样的方式应用。打开未声明这些内容的项目会锁定用户配置中已指定的值，该值仍显示为用户配置层且保持可编辑，修改后将在下次打开项目时生效。详情请参阅[工作区 (Workspace)](projects/workspace.md#per-project-workspace-overrides)。
+        1. **环境变量 (Environment variables)** — `GTN_CONFIG_*` 前缀（最高优先级）。详见下文。
+    - **覆盖优先级：** 后加载文件中的设置会覆盖先加载文件中的设置。
 
-### 2. 核心配置文件 (`griptape_nodes_config.json`)
+1. **默认值与合并 (Defaults and Merging)**
+    Griptape Nodes 为各种选项（包括默认工作区目录）提供了内置默认设置。除非被已发现的配置文件中加载的设置覆盖，否则将使用这些默认值。
 
-配置文件承载着维持 Griptape Nodes 正常运转的关键基础设施路径（例如算子库的落盘寻址目录）以及用户的个性化偏好。
+    - 从第一个找到的配置文件中加载的设置会覆盖内置默认值。
+    - 如果在所有搜索路径中均未找到配置文件，应用程序将仅使用内置默认值。
+    - 一个关键的默认值是 `workspace_directory`，如果加载的配置文件中未指定，它默认为 `<current_working_directory>/GriptapeNodes`。
+    - 空值表示其所在的文件未设置该配置项。清空某个设置等同于将其从该文件中移除，因此列表中的下一个文件（或内置默认值）将代之生效——您无需手动删除该条目。
 
-- 若全系统未找到任何配置文件，引擎将采用硬编码在代码内部的出厂默认值兜底启动；
-- 配置文件始终为 JSON 格式 (`griptape_nodes_config.json`)。系统支持最多从三个不同层级的物理文件、一个运行时内存覆盖层以及环境变量中按序加载并多层合并；
-- **加载顺序与层级合并优先级（数字越小越先加载，数字越大优先级越高，高层级无条件覆盖低层级）：**
-    1. **原生出厂缺省值 (Built-in defaults)** —— 内置于软件代码中的基线硬编码；
-    2. **用户全局配置 (User config)** —— `~/.config/griptape_nodes/griptape_nodes_config.json`。代表当前单机设备上的全局基线偏好；
-    3. **项目同级配置 (Project-adjacent config)** —— `<project_dir>/griptape_nodes_config.json`。当某个具体项目被激活为活动项目时按需动态加载。常用于随项目工程代码库一起提交并共享通用的团队项目级默认项；
-    4. **工作区配置 (Workspace config)** —— `<workspace_dir>/griptape_nodes_config.json`。在解析完工作区物理根路径后加载。用于存放覆盖项目公共配置的本地个人特定配置。当工作区目录与项目目录完全相同时，此文件等同于项目同级配置，系统不会重复加载；
-    5. **项目专属工作区运行时覆盖 (Per-project workspace override)** —— 当当前活动项目的物理路径命中了用户全局配置中 `project_workspaces` 映射字典中的某个 Key 时，该工作区路径会被强制注入。该层级**仅作用于 `workspace_directory` 单一字段**，且会强制覆盖上述所有配置文件的取值。该数据不落盘为物理文件，在 `gtn self info` 中展示为 `runtime` 内存层。项目自身的模板配置 `workspace_dir` 或从父级项目继承来的工作区也遵循此机制；
-    6. **环境变量覆盖 (Environment variables)** —— 带有 `GTN_CONFIG_*` 前缀的环境变量拥有**全系统绝对最高裁决优先级**，将压倒上述一切文件层级的配置！
+1. **运行时管理 (`ConfigManager`)**
+    初始设置加载完成后，`ConfigManager` 会使用最终解析出的配置（尤其是工作区目录）来处理运行时操作。它负责将用户特定的更改（如已注册的工作流）保存回工作区内的配置文件中。
 
-### 3. 默认值与清除机制
+    - 设置加载完成后，`ConfigManager` 将使用最终解析出的 `workspace_directory`。
+    - 运行时所做的修改（例如注册自定义工作流）通常由 `ConfigManager` 保存到位于该已解析 `workspace_directory` 内的 `griptape_nodes_config.json` 文件中。
 
-- 引擎的一大关键默认项是 `workspace_directory`：如果在所有已加载的配置文件中均未指定该字段，系统默认兜底采用 `<当前终端运行目录>/GriptapeNodes`；
-- 如果某个配置项的值在文件中被留空（如 `""` 或 `null`），表示该文件“不声明此项”。清空某个配置项等同于将其从该文件中彻底移除，此时系统会自动沿着优先级链路顺延下沉，采用更低层级文件中的值或出厂缺省值，而无需手动逐行删除 JSON 键。
+## 加载示例 (Loading Examples) {: #loading-examples }
 
-### 4. 运行时配置管理器 (`ConfigManager`)
+以下几个场景展示了配置文件的查找和加载过程：
 
-在完成初次启动配置合并后，后端的 `ConfigManager` 单例负责接管所有运行时的动态状态。当用户在画布或界面上执行动态修改（例如新注册一个本地工作流）时，`ConfigManager` 会自动将该变更回写至当前所解析出的 `workspace_directory` 下的 `griptape_nodes_config.json` 文件中。
+**场景 1：使用默认设置**
 
----
+- 您运行 `gtn init` 并接受默认设置。
 
-## 典型配置加载链路示例
+- `gtn init` 会创建 `~/.config/griptape_nodes/griptape_nodes_config.json` 和 `~/.config/griptape_nodes/.env`。它会将 `.json` 文件中的 `workspace_directory` 设置为指向 `<current_directory_where_init_was_run>/GriptapeNodes`。
 
-### 场景 1：采用全套标准默认值
+- 之后您从 `/home/user/my_project/` 运行 `gtn`。
 
-- 你执行了 `gtn init` 并全程一路回车确认；
-- 初始化程序自动创建了 `~/.config/griptape_nodes/griptape_nodes_config.json` 与 `~/.config/griptape_nodes/.env`，并将 `workspace_directory` 写入为执行初始化时所在目录下的 `GriptapeNodes` 子文件夹；
-- 随后你在 `/home/user/my_project/` 目录下运行 `gtn` 启动服务；
-- **文件拓扑结构：**
+- **文件结构：**
 
-    ```text
+    ```
     /home/user/
-        my_project/          <-- 运行 gtn 时的终端当前工作目录 (CWD)
-            GriptapeNodes/   <-- 默认工作区 (后续动态保存的配置文件存放于此)
+        my_project/          <-- CWD when running 'gtn'
+            GriptapeNodes/   <-- Default Workspace (may contain runtime saved config)
             my_flow.graph.json
         .config/
             griptape_nodes/
-                .env                     # 加载注入敏感环境变量
-                griptape_nodes_config.json # 记录 workspace_directory = /home/user/my_project/GriptapeNodes
+                .env                     # Loaded for environment variables
+                griptape_nodes_config.json # Contains workspace_directory = /home/user/my_project/GriptapeNodes
     ```
 
-- **加载执行时序：**
-    1. 加载代码出厂缺省值；
-    2. 加载 `~/.config/griptape_nodes/griptape_nodes_config.json` 并覆盖默认值；
-    3. **最终生效结果**：工作区路径精准指向 `/home/user/my_project/GriptapeNodes`。后续通过界面产生的运行期变更将持久化保存进 `/home/user/my_project/GriptapeNodes/griptape_nodes_config.json`。
+- **加载过程：**
 
-### 场景 2：显式指定独立的高速工作区
+    1. 加载内置默认值。
+    1. 加载 `~/.config/griptape_nodes/griptape_nodes_config.json`（已找到！），并将其合并覆盖到默认值之上。
+    1. **结果：** `workspace_directory` 被设置为 `/home/user/my_project/GriptapeNodes`。随后由 `ConfigManager` 管理的运行时更改将保存到 `/home/user/my_project/GriptapeNodes/griptape_nodes_config.json`。
 
-- 你执行了 `gtn init --workspace-directory /data/gtn_work`；
-- 系统全局配置将 `workspace_directory` 固化为 `/data/gtn_work`；
-- 你在 `/data/gtn_work/` 内部手动放置了一份 `griptape_nodes_config.json` 用于微调该工作区的专有参数；
-- 你在任意其他目录（如 `/home/user/some_dir/`）启动 `gtn`；
-- **文件拓扑结构：**
+**场景 2：自定义工作区**
 
-    ```text
+- 您运行 `gtn init --workspace-directory /data/gtn_work`。
+
+- `gtn init` 会创建 `~/.config/griptape_nodes/griptape_nodes_config.json`（设置 `workspace_directory = "/data/gtn_work"`）和 `~/.config/griptape_nodes/.env`。
+
+- 您可能会手动创建 `/data/gtn_work/griptape_nodes_config.json` 来存储工作区特定的设置。
+
+- 您从 `/home/user/some_dir/` 运行 `gtn`。
+
+- **文件结构：**
+
+    ```
     /home/user/
-        some_dir/            <-- 运行 gtn 时的终端目录
+        some_dir/            <-- CWD when running 'gtn'
         .config/
             griptape_nodes/
-                .env
-                griptape_nodes_config.json # 声明 workspace_directory = /data/gtn_work
+                .env                     # Loaded for environment variables
+                griptape_nodes_config.json # Contains workspace_directory = /data/gtn_work
     /data/
-        gtn_work/            <-- 自定义工作区根路径
-            griptape_nodes_config.json # 工作区专属配置 (优先级压倒全局配置)
+        gtn_work/            <-- Custom Workspace
+            griptape_nodes_config.json # Workspace config (also where runtime changes are saved)
             project_flows/
     ```
 
-- **加载执行时序：**
-    1. 加载代码默认值；
-    2. 加载全局配置，将工作区重定向为 `/data/gtn_work`；
-    3. 寻址并加载工作区专属的 `/data/gtn_work/griptape_nodes_config.json`，将其合并并覆盖对应的全局配置；
-    4. **最终生效结果**：工作区目录锁定为 `/data/gtn_work`，且工作区内部定义的个性化设置优先于全局机台配置生效。
+- **加载过程：**
 
-### 场景 3：无全局配置时的纯净启动
+    1. 加载内置默认值。
+    1. 加载 `~/.config/griptape_nodes/griptape_nodes_config.json`（已找到！），并将其合并覆盖到默认值之上。这会将 `workspace_directory` 设置为 `/data/gtn_work`。
+    1. 解析工作区并加载 `/data/gtn_work/griptape_nodes_config.json` 作为工作区配置，将其合并覆盖到用户配置之上。
+    1. **结果：** `workspace_directory` 为 `/data/gtn_work`。工作区配置中的设置会针对该工作区覆盖用户配置。运行时更改将保存回 `/data/gtn_work/griptape_nodes_config.json`。
 
-- 在一台全新未执行过 `gtn init` 的机器上直接运行 `gtn`；
-- 全局路径未找到任何配置文件，当前亦无活动项目；
-- **最终生效结果**：引擎纯净依赖出厂缺省值启动。工作区自动 fallback 回退至 `<当前终端运行目录>/GriptapeNodes`，且首次持久化动作将在该路径下就地创建新配置文件。
+**场景 3：无用户配置（内置默认值）**
 
----
+- 您尚未运行 `gtn init`，或者删除了 `~/.config/griptape_nodes/`。
 
-## 环境变量强制覆盖机制 (`GTN_CONFIG_*`)
+- 您在没有活动项目的情况下从 `/home/user/my_project/` 运行 `gtn`。
 
-任何配置项均可通过带有 `GTN_CONFIG_` 前缀的环境变量进行单点或全局强行覆盖。顶层配置键名直接采用大写形式：
+- **文件结构：**
 
-```bash
-GTN_CONFIG_<配置项大写键名>=<数值>
+    ```
+    /home/user/
+        my_project/          <-- CWD when running 'gtn'
+            GriptapeNodes/   <-- Default workspace location
+            my_flow.graph.json
+    ```
+
+- **加载过程：**
+
+    1. 加载内置默认值。
+    1. 检查 `~/.config/griptape_nodes/griptape_nodes_config.json`（假设未找到）。
+    1. 没有活动项目，因此不加载项目邻近配置。
+    1. **结果：** 应用程序使用内置默认值运行。`workspace_directory` 回退到其默认值 `<current_working_directory>/GriptapeNodes` = `/home/user/my_project/GriptapeNodes`，运行时更改将保存到在该工作区内创建的 `griptape_nodes_config.json` 中。
+
+## 环境变量覆盖 (Environment Variable Overrides) {: #environment-variable-overrides }
+
+可以使用带有 `GTN_CONFIG_` 前缀的环境变量来设置或覆盖配置值。键名为大写的配置设置名称：
+
+```
+GTN_CONFIG_<SETTING_NAME>=<value>
 ```
 
-对于嵌套在对象内部的多级子配置（例如归属于 `worker`、`agent` 或 `library` 命名空间下的子属性），**层级之间使用双下划线 (`__`) 进行分隔**：
+嵌套设置（位于 `worker`、`agent` 或 `library` 等对象内部的设置）使用双下划线 (`__`) 分隔路径的各个层级，同样全部大写：
 
-```bash
-GTN_CONFIG_<父级模块大写>__<子属性大写>=<数值>
+```
+GTN_CONFIG_<PARENT>__<SUB_KEY>=<value>
 ```
 
-> **为什么必须使用双下划线？**  
-> 因为很多独立的配置键名本身就天然包含单个下划线（例如 `worker_heartbeat_timeout_s`）。若采用单下划线，解析器将无法分辨 `WORKER_HEARTBEAT_TIMEOUT_S` 到底是指顶层名为 `worker_heartbeat_timeout_s` 的独立键，还是指 `worker.heartbeat_timeout_s` 这个二级对象。由于任何系统键名均不包含双下划线，因此 `__` 能够 100% 毫无二义性地标识对象的深层下钻。
+之所以必须使用双下划线而不是单下划线，是因为设置名称本身已经包含下划线。如果使用单下划线，`GTN_CONFIG_WORKER_LIBRARY_LOAD_TIMEOUT_S` 在名为 `worker_library_load_timeout_s` 的顶层设置与 `worker.library_load_timeout_s` 之间会产生歧义。没有任何设置名称包含 `__`，因此它可以明确无误地标记路径向下深入一层的边界。
 
-环境变量具备**全系统最高统治优先级**——直接覆盖全局 JSON、项目级 JSON、工作区级 JSON 以及运行时覆盖层。
+环境变量覆盖具有**最高优先级**——它们优先于用户配置文件、项目邻近配置文件、按项目工作区覆盖以及内置默认值。
 
-### 常见核心配置与环境变量映射对照表
+示例：
 
-| 配置字段路径 | 对应强行覆盖的环境变量 |
-| :--- | :--- |
-| `workspace_directory` | `GTN_CONFIG_WORKSPACE_DIRECTORY` |
-| `libraries_directory` | `GTN_CONFIG_LIBRARIES_DIRECTORY` |
-| `project_file` | `GTN_CONFIG_PROJECT_FILE` |
-| `log_level` | `GTN_CONFIG_LOG_LEVEL` |
-| `storage_backend` | `GTN_CONFIG_STORAGE_BACKEND` |
-| `worker.heartbeat_timeout_s` | `GTN_CONFIG_WORKER__HEARTBEAT_TIMEOUT_S` |
-| `library.lazy_node_loading` | `GTN_CONFIG_LIBRARY__LAZY_NODE_LOADING` |
-| `agent.system_prompt` | `GTN_CONFIG_AGENT__SYSTEM_PROMPT` |
+| 设置                            | 环境变量                                    |
+| ------------------------------- | ------------------------------------------- |
+| `workspace_directory`           | `GTN_CONFIG_WORKSPACE_DIRECTORY`            |
+| `libraries_directory`           | `GTN_CONFIG_LIBRARIES_DIRECTORY`            |
+| `project_file`                  | `GTN_CONFIG_PROJECT_FILE`                   |
+| `log_level`                     | `GTN_CONFIG_LOG_LEVEL`                      |
+| `storage_backend`               | `GTN_CONFIG_STORAGE_BACKEND`                |
+| `worker.library_load_timeout_s` | `GTN_CONFIG_WORKER__LIBRARY_LOAD_TIMEOUT_S` |
+| `library.lazy_node_loading`     | `GTN_CONFIG_LIBRARY__LAZY_NODE_LOADING`     |
+| `agent.system_prompt`           | `GTN_CONFIG_AGENT__SYSTEM_PROMPT`           |
 
-此机制在 CI/CD 自动化集群、Docker 容器化镜像构建与 Kubernetes 部署中极其强大，允许你在不修改任何落盘文件的前提下静默装配引擎行为：
+这对于脚本化环境、容器和 CI/CD 流水线非常有用，您可以在不修改任何配置文件的情况下注入配置：
 
 ```bash
 GTN_CONFIG_PROJECT_FILE=/shared/studio-project.yml gtn
-GTN_CONFIG_WORKER__HEARTBEAT_TIMEOUT_S=30 gtn
+GTN_CONFIG_WORKER__LIBRARY_LOAD_TIMEOUT_S=30 gtn
 GTN_CONFIG_LIBRARY__LAZY_NODE_LOADING=false gtn
-GTN_CONFIG_AGENT__SYSTEM_PROMPT="请始终使用严谨的工业化语气回答。" gtn
+GTN_CONFIG_AGENT__SYSTEM_PROMPT="Answer tersely." gtn
 ```
 
-系统在加载环境变量时会自动将其转换为该字段声明的强类型（例如布尔字段中的 `"false"` 字符串会被正确转换为 Python 的 `False`，而非真值文本；数字 `"30"` 会被转换为整型数值 `30`）。
+值在生效前会转换为该设置所声明的类型，因此布尔设置的 `false` 表示布尔值 `False`（而不是非空字符串 `"false"`），数值设置的 `30` 表示数字 `30` 而不是文本。这种类型转换不适用于字典映射类型设置中的条目（例如 `GTN_CONFIG_ARTIFACTS__SOME_KEY`）：其值类型被声明为接受任何内容，因此会原样传入；若需要布尔型或数值型的映射条目，请改为使用配置文件。
 
-!!! warning "环境变量的两处技术局限与特殊行为"
+> **两项限制：**
+>
+> 1. **列表值设置与任何区分大小写的键。** `Settings` 模型不接受列表的字符串形式，因此保存列表的设置（例如 `app_events.on_app_initialization_complete.libraries_to_register` 或 `mcp_servers`）无法通过环境变量设置。唯一的例外是 `worker.command_prefix`，其环境变量接受 JSON 列表：`GTN_CONFIG_WORKER__COMMAND_PREFIX='["env-tool", "run", "{library_request}", "--"]'`。*映射 (mapping)* 值设置则不同：可以使用 `GTN_CONFIG_<NAME>__<KEY>=<value>` 设置条目，例如 `GTN_CONFIG_ARTIFACTS__SOME_KEY=1`。但整个变量名在转换为配置键之前会被转为小写，因此这只能作用于键名本身已经是小写的条目。这使得 `artifacts` 可以通过这种方式使用，但 `project_workspaces`（键为区分大小写的项目 ID 或文件路径）和 `secrets_to_register`（大写的密钥名称）在实际使用中不可靠，而任何已声明设置之外的区分大小写的路径（如 `nodes.<LibraryName>.<SECRET_NAME>`）则完全无法通过环境变量访问。对于上述情况，请直接编辑 `griptape_nodes_config.json` 文件。
+> 1. **无法解析的值通常会回退到配置文件，但有四个设置例外。** 不符合设置类型的值（例如 `GTN_CONFIG_MAX_NODES_IN_PARALLEL=not-a-number`）会被忽略并记录一条警告，改由配置文件层提供该值。`log_level`、`workflow_execution_mode`、`thread_storage_backend` 和 `library.dependency_install_behavior` 是例外：这些设置如果遇到无法识别的值，会静默回退为该设置的内置默认值，不会发出警告，也不会回退到配置文件。
+>
+> [配置参考 (Configuration Reference)](../reference/configuration_reference.md) 列出了每个支持环境变量的设置所对应的确切环境变量名，包括每个嵌套子键的完整 `__` 路径。
 
-    1. **不支持列表 (List) 类型配置与大小写敏感键名**：列表类型数据无法通过扁平的字符串环境变量清晰表达，因此诸如 `app_events.on_app_initialization_complete.libraries_to_register` 或 `mcp_servers` 等数组项无法通过环境变量注入。映射字典型变量可以通过 `GTN_CONFIG_<模块>__<子键>=<值>` 写入，但因解析器会强制将变量名全部转为小写，导致区分大小写的 Key（如区分大小写的项目 ID 路径或全大写 Secret 键名）无法可靠映射。此类复杂配置请直接编写 `griptape_nodes_config.json`；
-    2. **非法值的兜底逻辑差异**：当传入无法解析的非法格式数据时，绝大多数配置项会输出告警并自动退回使用配置文件中的值；但有四项关键配置例外：`log_level`、`workflow_execution_mode`、`thread_storage_backend` 与 `library.dependency_install_behavior`。若这四项接收到非法枚举值，系统将**静默直接回退至内置出厂默认值**，且不会输出报错警告。
+### 递归发现深度 (`discovery_max_depth`) {: #recursive-discovery-depth-discovery_max_depth }
 
-### 递归发现最大扫描深度 (`discovery_max_depth`)
+当 `projects_to_register`、`libraries_to_register` 或 `workflows_to_register` 指向某个目录时，引擎会在启动时递归扫描该目录以查找相关文件（分别为项目文件、节点库清单和工作流文件）。该扫描受深度限制，以防止极深的目录树（或符号链接循环）卡住启动过程。`discovery_max_depth` 设置用于控制该上限；其默认值为已注册目录下方的 **5** 层目录，足以覆盖常规目录布局。
 
-当配置项中的 `projects_to_register`、`libraries_to_register` 或 `workflows_to_register` 指向某个物理目录时，引擎会在启动引导期间递归深潜扫描该目录下的有效文件（依次为项目配置、算子库清单与工作流文件）。为防止遭遇过深的文件系统死循环软链接导致启动阻塞，系统引入了 `discovery_max_depth` 深度截断参数。
-
-默认深度为 **5** 层子目录，已充分满足绝大多数生产目录规划。你可以在配置文件中调整，或通过环境变量覆盖：
+作为一个常规设置，它可以在任何配置文件中设置，也可以通过 `GTN_CONFIG_DISCOVERY_MAX_DEPTH` 环境变量进行覆盖：
 
 ```bash
-GTN_CONFIG_DISCOVERY_MAX_DEPTH=20 gtn   # 支持更深层级的复杂文件树
+GTN_CONFIG_DISCOVERY_MAX_DEPTH=20 gtn   # scan deeper-nested layouts
 ```
 
-若将其设为 `0`，则引擎仅扫描目标根目录自身，严禁深潜探测任何子文件夹。
+值为 `0` 时仅扫描顶层目录（不扫描子目录）。
 
----
+### 工作流节点递归深度 (`max_workflow_recursion_depth`) {: #workflow-node-recursion-depth-max_workflow_recursion_depth }
 
-## 工作区物理目录规划 (Workspace Directory)
+Workflow 节点可在当前流中运行已保存的工作流。只要有分支等机制能够停止递归，该已保存的工作流就可以包含直接或通过另一个工作流指回自身的 Workflow 节点。`max_workflow_recursion_depth` 设置限制了一个工作流在其自身内部最多可以递归运行的次数。超过该次数后，运行将失败并报错，错误中会指明该工作流和此设置项。默认值为 **10**，最小值为 **1**。在配置文件中，小于 1 的整数会被视为 1，非整数值会被忽略并记录警告，同时使用默认值。在环境变量中，小于 1 的值会被忽略并记录警告，同时使用已配置的值。
 
-工作区是项目工程、保存的工作流以及生成多媒体资产的统一根基。尽管系统默认提供 `<CWD>/GriptapeNodes` 作为缺省路径，但你完全可以自由定义。
+该限制统计引擎单次运行内的递归层数。设置为“Isolated Execution（隔离执行）”的节点组或循环在每次运行时都会启动一个新进程，因此其内部的计数会从 0 重新开始。启用“Isolated Execution in a worker”测试版功能后，计数会跨进程延续。
 
-系统严格遵守你在配置文件中写入的绝对物理路径，**绝对不会**在代码里强行硬编码或盲目拼凑任何名为 `GriptapeNodes` 的魔法子目录。
+每一层都会运行工作流的一个完整副本，因此大幅提高此限制会消耗更多内存和时间。请选择满足工作流需求的最小值。
 
-### 将算子库与工作区分离以提升性能
+该设置限制的是递归深度，而不是总工作量。在设置为同时运行所有项的循环中，每一层的每次迭代都会同时启动，因此总工作量会按每层循环项数的深度次幂增长。当递归经过此类循环时，请谨慎提高该设置。
 
-在出厂默认模式下，通过系统安装下载的第三方算子库会默认存放在工作区内部的 `libraries/` 相对路径下（因为 `libraries_directory` 缺省为相对路径）。如果你的本地工作区放置在速度较慢的机械硬盘、网络共享 NAS 或远程云挂载存储盘上，**频繁从远程网络磁盘读取 Python 算子代码会导致图执行发生严重的性能衰减与延迟卡顿**。
+作为一个常规设置，它可以在任何配置文件中设置，也可以通过 `GTN_CONFIG_MAX_WORKFLOW_RECURSION_DEPTH` 环境变量进行覆盖：
 
-**最佳性能架构实践**：将 `libraries_directory` 显式重定向至本地超高速 SSD 固态硬盘的**绝对路径**，而将庞大的工作区多媒体资产留在远程网络存储盘中。只要 `libraries_directory` 声明为绝对路径，系统便会彻底无视工作区位置，直连本地高速缓存：
+```bash
+GTN_CONFIG_MAX_WORKFLOW_RECURSION_DEPTH=20 gtn   # allow deeper recursion
+```
+
+## 在另一台计算机上运行节点库的节点 (Running a Library's Nodes on Another Computer) {: #running-a-librarys-nodes-on-another-computer }
+
+若要在另一台计算机（例如配备更强大 GPU 的计算机）上运行某个节点库的节点，同时继续在您自己的计算机上使用编辑器工作，请将该节点库与目标计算机的引擎 ID 一起列入 `distributed_execution.library_engines`。有关具体步骤和要求，请参阅[在另一台计算机上运行节点 (Running Nodes on Another Computer)](run_nodes_on_another_computer.md)。
+
+## 工作区目录 (Workspace Directory) {: #workspace-directory }
+
+在运行 `gtn init` 期间，您会指定一个工作区目录 (Workspace Directory)。这是存放项目、已保存的流以及潜在的项目特定设置的根目录。
+
+虽然 `gtn init` 可能会建议将 `<current_working_directory>/GriptapeNodes` 作为默认值，但您可以选择任何位置。Griptape Nodes 会使用您提供的确切路径，并将其存储在系统的 `griptape_nodes_config.json` 中。
+
+它**不会**自动在硬编码的 `GriptapeNodes` 子目录中搜索，而是完全依赖于配置的路径。
+
+### 将节点库与工作区分离 (Separating Libraries from the Workspace) {: #separating-libraries-from-the-workspace }
+
+默认情况下，下载的节点库位于工作区**内部**的 `libraries/` 文件夹中，因为 `libraries_directory` 是相对于 `workspace_directory` 解析的相对路径。如果您的工作区位于慢速或远程驱动器（网络共享、挂载卷）上，将节点库保存在那里可能会降低性能，因为引擎会频繁从磁盘读取节点库代码。
+
+您可以将 `libraries_directory` 指向高速本地存储上的**绝对**路径，同时将工作区（项目、工作流、生成的资产）保留在远程驱动器上。当 `libraries_directory` 为绝对路径时，系统将按原样使用该路径，并在查找节点库时忽略工作区位置：
 
 ```json
 {
@@ -200,69 +246,76 @@ GTN_CONFIG_DISCOVERY_MAX_DEPTH=20 gtn   # 支持更深层级的复杂文件树
 }
 ```
 
-通过环境变量等价配置：
+也可以通过环境变量进行等效设置：
 
 ```bash
 GTN_CONFIG_LIBRARIES_DIRECTORY=/Users/me/.griptape-nodes-libraries gtn
 ```
 
-同样的相对 vs 绝对路径寻址规则完全适用于 `sandbox_library_directory` 与 `static_files_directory`，使你能够极为灵活地实现冷热数据分离治理。
+同样的相对路径与绝对路径规则也适用于 `sandbox_library_directory` 和 `static_files_directory`，因此您可以在工作区保留在远程驱动器上的同时，将它们各自独立地迁移到本地存储。
 
----
+此处的 `libraries_directory` 是整台计算机的默认值。单个项目可以在项目文件中使用其自身的 [`libraries_dir`](projects/projects.md#libraries-directory) 字段覆盖它，该字段优先于此配置值并随项目一起迁移（且由子项目继承）。若要为整个引擎迁移节点库，请使用配置设置；若特定项目或项目树需要其自己的共享节点库位置，请使用项目字段。
 
-## 引擎对外发布的系统级环境变量
+## 引擎发布的变量 (Variables the Engine Publishes) {: #variables-the-engine-publishes }
 
-前文介绍的所有环境变量均是由**你**主动配置并灌入系统的。与此同时，Griptape Nodes 执行引擎在启动引导完毕后，也会在其自身的运行时环境中主动向外发布一个只读的系统环境变量，供各个项目工程与上层算子在无硬编码的前提下透明读取：
+上文介绍的每个变量都是由**您**设置的。引擎还会在启动时向其自身的环境中发布一个供**您读取**的变量：
 
-| 引擎发布的变量名 | 承载的具体数值与含义 |
-| :--- | :--- |
-| `GTN_DEFAULT_LIBRARIES_ROOT` | 当前引擎底层算子库实际落盘安装目录的**全局绝对物理路径**。 |
+| 变量                         | 值                                       |
+| ---------------------------- | ---------------------------------------- |
+| `GTN_DEFAULT_LIBRARIES_ROOT` | 节点库默认安装目录的绝对路径             |
 
-该变量由引擎自动计算生成，严禁由用户手动去赋值。其核心技术价值在于：允许项目工程文件（Project YAML）能够以标准化语法引用当前运行机器上的公共算子库根目录，彻底避免在每个项目文件中硬编码不同操作系统的绝对路径：
+您无需设置该变量。它的作用是让项目文件能够指向当前引擎存放节点库的位置，而无需针对每台计算机硬编码路径：
 
 ```yaml
 libraries_dir: "${GTN_DEFAULT_LIBRARIES_ROOT}/shared"
 ```
 
-这会自动解析到 `gtn init` 安装官方标准库的公共物理目录中，从而让整个项目工程直接复用现存的算子库代码树，杜绝反复重复下载。
+该路径会解析为 `griptape-nodes init` 安装标准节点库的位置，从而使项目可以共享现有的节点库目录树，而无需下载其自己的副本。由于该值始终为绝对路径，因此可以安全地用于 `libraries_dir`（`libraries_dir` 会将*相对*路径锚定到项目文件所在的目录，而不是工作区）。
 
-!!! warning "变量缺失会导致项目加载强行失败"
+发布的值反映了描述当前引擎存放节点库位置的各项设置，包括 `libraries_directory` 和 `GTN_CONFIG_LIBRARIES_DIRECTORY`。它特意**不**跟随项目自身的 `libraries_dir`，因为后者正是读取它的字段。此外，它在启动时仅计算一次，因此在打开项目时重新指向 `libraries_directory` 的项目邻近配置或工作区 `griptape_nodes_config.json` 不会反映在该变量中。
 
-    如果一个项目工程文件中显式使用了 `${GTN_DEFAULT_LIBRARIES_ROOT}` 宏语法，但所运行的引擎版本较旧、尚未支持发布该变量，**项目工程在加载阶段会被引擎立即拒收并拒绝打开**。请确保团队引擎保持最新版本。
+!!! warning
 
----
+    引用了未设置变量的项目文件会在**加载时被拒绝**，且该项目将无法打开。因此，使用 `${GTN_DEFAULT_LIBRARIES_ROOT}` 的项目文件需要支持发布该变量的引擎版本。
 
-## 静态多媒体文件服务器配置 (Static File Server) {: #static-file-server-configuration }
+## 传输层 (Transports) {: #transports }
 
-当 Griptape Nodes 运行时，后端会自动在本地拉起一个高性能轻量静态 HTTP 服务器，用于向前端编辑器画布高效呈现工作流生成的图像、音频与视频缩略图。
+除编辑器外的其他程序（例如流水线脚本、DCC 面板和 `gtn request` 命令）通过 `transports` 键下配置的传输层与引擎通信。有关每种传输层的用途及启用方法，请参阅[传输层 (Transports)](transports.md)。
 
-配置项 `static_server_base_url` 控制着引擎在为这些多媒体资产生成访问 URL 时所采用的基准前缀。出厂默认值为 `http://localhost:8124`。在复杂的企业内网、反向代理、内网穿透或容器化场景下，你通常需要对该 URL 进行重写。
+## 静态文件服务器配置 (Static File Server Configuration) {: #static-file-server-configuration }
 
-### 何时需要重写此配置？
+运行 Griptape Nodes 时，本地静态文件服务器会托管工作流生成的媒体资产（图像、视频、音频）。`static_server_base_url` 设置控制生成这些文件的链接时所使用的基础 URL。默认情况下，它使用 `http://localhost:8124`，但在使用隧道、代理或容器化部署时，您可以覆盖此设置。
 
-- **使用内网穿透隧道**：使用 ngrok、Cloudflare Tunnel 或 frp 将本机服务暴露至外部互联网进行远程演示；
-- **容器与微服务部署 (Docker / K8s)**：容器内部监听的端口与外部 Ingress / 宿主机映射端口不一致；
-- **前置反向代理网关**：引擎挂载在 Nginx、Apache 或企业 API 网关后方，外部流量通过特定子路径或域名统一接入；
-- **跨机远程开发**：引擎运行在机房高性能主机上，而你在笔记本的浏览器中通过局域网 IP 进行画布编辑；
-- **团队实时协同评审**：与团队其他成员共享正在运行的工作流实例，对方需要能够实时预览你画布上生成的高清多媒体渲染图。
+### 何时覆盖此设置 (When to Override This Setting) {: #when-to-override-this-setting }
 
-### 配置与生效步骤
+在以下场景中，您需要配置 `static_server_base_url`：
 
-在编辑器的配置设置面板中找到 `static_server_base_url` 并填入对外暴露的完整根协议与域名端口（若留空则自动回退至默认的 `http://localhost:8124`）。
+- **隧道服务 (Tunneling Services)**：使用 ngrok、Cloudflare Tunnel 或类似服务公开本地服务器
+- **Docker/Kubernetes**：在内部地址与外部访问端点不同的容器中运行
+- **反向代理 (Reverse Proxies)**：在 nginx、Apache 或其他反向代理之后运行
+- **远程开发 (Remote Development)**：在远程计算机上工作并通过本地浏览器访问 UI
+- **团队协作 (Team Collaboration)**：与需要访问生成媒体的团队成员共享正在运行的实例
 
-**重要提示：修改静态文件服务器配置后，必须完全重启 Griptape Nodes 引擎服务方能使新端口与 URL 路由生效！**
+### 如何配置 (How to Configure) {: #how-to-configure }
 
-### 经典实战场景：配合 ngrok 穿透调试 Webhook
+静态服务器基础 URL 通过 Griptape Nodes UI 的 Settings 对话框中的 `static_server_base_url` 设置进行配置。如果未显式设置，它默认为 `http://localhost:8124`（或者在设置了 `STATIC_SERVER_HOST` 和 `STATIC_SERVER_PORT` 环境变量时遵循这些变量）。若要恢复为默认值，请清空该字段——空值会被视为未设置。
 
-假设你正在调试外部 Webhook 集成，需要让外部第三方服务能够直接抓取你的工作流生成图：
+更新此设置后，您需要重启 Griptape Nodes 引擎以使更改生效。
 
-1. 启动 ngrok 穿透隧道：`ngrok http 8124`；
-2. 复制生成的公网 HTTPS 域名（例如 `https://abc123.ngrok.app`）；
-3. 打开 Griptape Nodes 编辑器顶部的 Settings 设置弹窗；
-4. 将 `static_server_base_url` 的值更新为你复制的 ngrok 公网地址；
-5. 重启本地引擎守护进程：`gtn`。
+### 示例场景 (Example Scenarios) {: #example-scenarios }
 
-配置完成后：
-- 本地与远程浏览器均能稳定通过公网隧道拉取生成的多媒体缩略图；
-- 外部 Webhook 能够直接访问图片资源；
-- 引擎已自动针对该隧道域名完成跨域资源共享 (CORS) 策略放行。
+**场景 1：使用 ngrok 进行本地开发**
+
+您正在测试需要访问生成媒体文件的 Webhook 集成。
+
+1. 启动 ngrok 隧道：`ngrok http 8124`
+1. 复制生成的 URL（例如 `https://abc123.ngrok.app`）
+1. 打开 Griptape Nodes UI 的 Settings 对话框
+1. 使用您的 ngrok URL 更新 `static_server_base_url` 设置
+1. 重启 Griptape Nodes 引擎：`gtn`
+
+现在，当工作流生成媒体时：
+
+- 本地访问：通过隧道 URL 正常工作
+- 外部服务：可以通过 ngrok URL 获取媒体
+- CORS：自动针对隧道 URL 完成配置

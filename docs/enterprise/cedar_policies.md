@@ -1,41 +1,37 @@
-# Cedar 策略规范与进阶指南 (Cedar Policies)
+# Cedar 策略 (Cedar Policies) {: #cedar-policies }
 
-Griptape Nodes 的权限策略模版底层基于 [Cedar](https://www.cedarpolicy.com/) 驱动，这是由 Amazon 开源的表达力极强的细粒度授权策略语言。在企业管理看板的 [策略编辑器 (Permission Editor)](admin_dashboard.md#permission-editor) 中，默认的可视化构建器（Permission Builder）会自动将你在界面上的勾选项编译为 Cedar 代码。
+Griptape Nodes 权限模板使用 Amazon 开源的授权策略语言 [Cedar](https://www.cedarpolicy.com/)。在[权限编辑器 (Permission Editor)](admin_dashboard.md#permission-editor) 中，**Permission Builder** 会将您的选择转换为 Cedar 语句。当您需要编写 **Raw Cedar**（原生 Cedar）模板或审计由构建器生成的 Cedar 代码时，请参考本页面。
 
-当你需要编写 **Raw Cedar（原生 Cedar 策略）** 模版，或需要对可视化构建器自动生成的 Cedar 代码进行安全审计时，请参考本文档。
+仅当构建器的能力目录无法表达您所需的规则时，才选择使用 Raw Cedar。
 
-> **最佳实践**：仅当可视化构建器的权限能力目录无法满足你的复杂管控诉求（例如多条件组合、特定项目链路限定等）时，才建议手写 Raw Cedar 策略。
+## 策略输入 {: #policy-inputs }
 
----
+Cedar 根据四个输入做出每项判定：`(principal, action, resource, context)`。Griptape Nodes 将每个授权检查点及其许可证数据映射到这些 Cedar 输入中：
 
-## 策略决策输入参数 (Policy Inputs)
+| 组成部分    | 包含内容                                                     | 用途                                       |
+| ----------- | ------------------------------------------------------------ | ------------------------------------------ |
+| `principal` | 固定占位符 `User::"<anonymous>"`。                           | 无需使用。请保持无约束状态。               |
+| `action`    | 授权检查点，例如 `Action::"LoadLibrary"`。                   | 指定规则所涵盖的操作名称。                 |
+| `resource`  | 检查点解析出的节点库、节点类型、项目、模型或编解码器。       | 匹配特定目标对象，或匹配该对象的某项属性。 |
+| `context`   | 当前活动项目、引擎、节点库以及许可证事实信息。               | 将规则范围限定到某个项目或某种许可证类型。 |
 
-Cedar 引擎在做出每一次放行或阻断判定时，依赖四个固定的输入上下文元组：`(principal, action, resource, context)`。Griptape Nodes 将引擎运行时的每一个鉴权检查点以及许可证数据精准映射到这四个 Cedar 输入项中：
+## 合并判定规则 {: #combining-decisions }
 
-| 组成部分 | 承载数据内容 | 核心应用场景 |
-| :--- | :--- | :--- |
-| `principal` | 固定占位符：`User::"<anonymous>"`。 | 无。在规则中请保持无约束（通配）。 |
-| `action` | 鉴权检查点标识，例如 `Action::"LoadLibrary"`。 | 指定当前策略规则管辖的底层操作。 |
-| `resource` | 检查点针对的具体资源实体（已解析的算子库、节点类型、项目、模型或编解码器）。 | 精准匹配特定资产，或匹配该资产的属性特征。 |
-| `context` | 活跃项目、执行引擎、算子库以及席位许可证的运行时状态事实。 | 将规则范围限定至某个具体项目，或某种席位类型。 |
+Cedar 在合并多个模板时遵循以下两条规则：
 
----
+1. 必须至少有一条匹配的 `permit` 语句允许该操作。
+1. 匹配的 `forbid` 语句会覆盖所有 `permit`，包括来自其他模板的 permit。
 
-## 策略合并与仲裁原则 (Combining Decisions)
+`RecordArtifactProvenance` 是第一条规则的例外：它不需要您的模板提供 permit。请参阅[溯源 (Provenance)](#provenance)。
 
-当将多个策略模版组合生效时，Cedar 严格遵循两条仲裁铁律：
+构建器会生成以下 Cedar 模式：
 
-1. **必须至少存在一条匹配的 `permit` 语句**显式放行该操作；
-2. **只要存在一条匹配的 `forbid` 语句，将绝对压倒覆盖所有 `permit` 语句**（哪怕该放行许可来自其他模版）。
+- **Exploration (Allow all)** 以 `permit(principal, action, resource);` 开头，随后针对例外情况添加 `forbid` 语句。
+- **Production (Deny All)** 省略通配 permit，仅针对允许的操作添加 `permit` 语句。
 
-可视化策略构建器会编译出两种经典的 Cedar 模式：
+!!! warning "默认拒绝与硬性阻断"
 
-- **Exploration (全局放行 / 白名单例外)**：以通配放行语句 `permit(principal, action, resource);` 起手，随后追加若干特定的 `forbid` 语句定义黑名单例外；
-- **Production (全局封锁 / 严格白名单)**：省去通配 permit 语句，仅针对明确经过安全审计的操作逐一添加 `permit` 放行规则。
-
-!!! warning "默认拒绝与硬性阻断机制 (Default Deny & Hard Blocks)"
-
-    Cedar 默认对一切未显式放行的操作实施拒绝（Default Deny）。因此，如果一个策略集内**仅包含 `forbid` 语句**，那么它实际上会**拒绝所有操作**，而不仅仅是 forbid 匹配到的那些操作！若要构建黑名单策略，必须将 forbid 规则与一条全局放行规则配对书写：
+    除非至少有一条语句允许某项操作，否则 Cedar 默认拒绝该操作。因此，仅包含 `forbid` 语句的策略集实际上会拒绝除 `RecordArtifactProvenance`（请参阅[溯源 (Provenance)](#provenance)）之外的所有操作，而不仅仅是那些语句所匹配的操作。若要构建黑名单，请将 forbid 语句与一条通配 permit 搭配使用：
 
     ```cedar
     permit(principal, action, resource);
@@ -44,82 +40,104 @@ Cedar 引擎在做出每一次放行或阻断判定时，依赖四个固定的�
     when { resource has lifecycle_stage && resource.lifecycle_stage == "LABS" };
     ```
 
-    省略 `permit` 并不是绝对的硬性阻断，因为挂载给该席位的其他模版中的 `permit` 仍可能将其放行。如果你希望某个操作无论在何种情况下都绝对禁止被放行，请显式使用 `forbid`。Cedar 会将绑定到某个许可证密钥上的所有模版合并为一个统一的策略集执行最终求值，因此 `permit` 与 `forbid` 可以分别存在于不同的模版中。
+    省略 permit 并不是硬性阻断。来自另一个模板的 permit 仍可能允许该操作。当不允许任何 permit 覆盖拒绝决定时，请使用 `forbid`。Cedar 会将附加到某个许可证密钥的所有模板作为一个整体策略集进行求值，因此 permit 和 forbid 可以分别位于不同的模板中。
 
----
+## 检查点 (Checkpoints) {: #checkpoints }
 
-## 鉴权检查点目录 (Checkpoints)
+下表中的每个动作（Action）标识了受引擎把关的一项操作。拒绝的具体表现取决于对应的检查点。
 
-以下各类 `Action` 标识了 Griptape Nodes 执行引擎进行安全把关的核心检查点。当规则触发拒绝时，各检查点的拦截表现如下：
+| 动作 (Action)                        | 触发时机                                                                     | 资源 (Resource) | 拒绝时的表现                                                                                                       |
+| ------------------------------------ | ---------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `Action::"LoadLibrary"`              | 节点库加载越过其元数据阶段时。                                               | `Library`       | 该节点库被标记为不可用，其错误图标上会显示原因。                                                                   |
+| `Action::"InstantiateNode"`          | 创建节点时。                                                                 | `NodeType`      | 使用 Error Proxy 节点代替真实节点。被拒绝的节点类型也会提前列在节点库面板中。                                      |
+| `Action::"LoadProject"`              | 读取项目模板时。                                                             | `Project`       | 项目加载失败。                                                                                                     |
+| `Action::"ActivateProject"`          | 项目即将成为当前活动项目时。                                                 | `Project`       | 切换失败，仍停留在当前项目。                                                                                       |
+| `Action::"OfferModel"`               | 构建模型选择器时。                                                           | `Model`         | 该模型从选择器中被过滤掉。                                                                                         |
+| `Action::"InvokeModel"`              | 节点调用模型时。                                                             | `Model`         | 调用失败。                                                                                                         |
+| `Action::"ReadVideoCodec"`           | 即将读取视频以及构建选择器时。                                               | `VideoCodec`    | 拒绝读取，或将该编解码器从选择器中过滤掉。                                                                         |
+| `Action::"WriteVideoCodec"`          | 即将写入视频以及构建选择器时。                                               | `VideoCodec`    | 拒绝写入，或将该编解码器从选择器中过滤掉。                                                                         |
+| `Action::"RecordArtifactProvenance"` | 节点即将保存需要生成溯源记录的文件时（针对每个捕获级别各检查一次）。         | `Artifact`      | 文件的溯源记录包含更少的内容，或者不写入记录。文件本身仍会正常保存。请参阅[溯源 (Provenance)](#provenance)。       |
+| `Action::"InvokeMCPTool"`            | MCP 客户端调用 Griptape Nodes MCP 服务器上的工具时（批处理中的每个请求各一次）。 | `MCPTool`       | 调用失败并返回策略给出的原因。在批处理中，仅该请求失败。                                                           |
 
-| 检查点 Action | 触发时机 | 对应 Resource | 触发拒绝时的表现 |
-| :--- | :--- | :--- | :--- |
-| `Action::"LoadLibrary"` | 算子库越过元数据阶段并准备装载时。 | `Library` | 该库被打标为不可用，其错误图标上会悬浮展示拒绝原因。 |
-| `Action::"InstantiateNode"` | 在工作流中实例化/创建节点时。 | `NodeType` | 画布上生成一个 Error Proxy 错误代理节点代替真实节点。被拒绝的节点类型也会提前在算子库面板中灰显列出。 |
-| `Action::"LoadProject"` | 读取项目模板时。 | `Project` | 项目模板加载失败。 |
-| `Action::"ActivateProject"` | 将某项目切换激活为当前活动项目时。 | `Project` | 项目切换失败，工作区保持停留在原项目。 |
-| `Action::"OfferModel"` | 前端构建大语言模型下拉选择器列表时。 | `Model` | 该模型直接从前端下拉菜单中被过滤剔除，不可见。 |
-| `Action::"InvokeModel"` | 算子节点发起大模型推理调用时。 | `Model` | 模型请求在调度前置点被拦截阻断，调用失败。 |
-| `Action::"ReadVideoCodec"` | 即将读取视频数据，或构建编码器选项列表时。 | `VideoCodec` | 视频读取被拒，或该解码器从列表中剔除。 |
-| `Action::"WriteVideoCodec"` | 即将写入/导出视频，或构建编码器选项列表时。 | `VideoCodec` | 视频写入被拒，或该编码器从列表中剔除。 |
+## 资源属性 (Resource attributes) {: #resource-attributes }
 
----
+除非表格另有说明，否则每个资源属性均为可选属性。读取可选属性之前请使用 `has`。必需的写法模式请参阅[保护可选属性](#guard-optional-attributes)。
 
-## 资源实体属性参考 (Resource Attributes)
+### `Library` {: #library }
 
-除非表格中特别注明“始终存在”，否则**各项资源属性均为可选 (Optional)**。在读取可选属性之前，必须先使用 `has` 进行防护性存在判断。详见后文的 [对可选属性进行防御性检查](#guard-optional-attributes)。
+| 属性              | 类型   | 存在条件                 |
+| ----------------- | ------ | ------------------------ |
+| `id`              | string | 始终存在。节点库名称。   |
+| `lifecycle_stage` | string | 节点库声明了生命周期阶段。 |
 
-### `Library` (算子库资源)
+### `NodeType` {: #nodetype }
 
-| 属性字段 | 数据类型 | 出现条件与说明 |
-| :--- | :--- | :--- |
-| `id` | string | **始终存在**。算子库的唯一标识名称。 |
-| `lifecycle_stage` | string | 当该库在元数据中声明了生命周期阶段时存在（如 `STABLE`、`LABS`）。 |
+| 属性                      | 类型        | 存在条件                                                       |
+| ------------------------- | ----------- | -------------------------------------------------------------- |
+| `id`                      | string      | 始终存在。节点类型名称。                                       |
+| `executes_arbitrary_code` | bool        | 始终存在。当节点的库声明标记了执行任意 Python 代码时为 `true`。 |
+| `lifecycle_stage`         | string      | 节点声明了生命周期阶段，或从其所属节点库继承了阶段。           |
+| `model_ids`               | set<string> | 节点声明了模型使用情况。                                       |
+| `provider_ids`            | set<string> | 节点声明了模型或供应商使用情况。                               |
+| `model_families`          | set<string> | 节点声明的模型在节点库的模型目录中解析到了模型家族。           |
 
-### `NodeType` (算子节点资源)
+### `Project` {: #project }
 
-| 属性字段 | 数据类型 | 出现条件与说明 |
-| :--- | :--- | :--- |
-| `id` | string | **始终存在**。算子节点的类名/类型标识。 |
-| `executes_arbitrary_code` | bool | **始终存在**。当节点的算子库声明了包含任意 Python 代码执行风险时为 `true`。 |
-| `lifecycle_stage` | string | 当节点声明了阶段，或从其所属库继承了生命周期阶段时存在。 |
-| `model_ids` | set<string> | 当该节点声明了将使用到的模型列表时存在。 |
-| `provider_ids` | set<string> | 当该节点声明了模型或服务商依赖时存在。 |
-| `model_families` | set<string> | 当节点声明的模型在所属算子库的模型目录中成功解析到模型家族时存在。 |
+| 属性   | 类型   | 存在条件                                                     |
+| ------ | ------ | ------------------------------------------------------------ |
+| `id`   | string | 始终存在。项目的不透明 ID，对于在编辑器中创建的项目为 GUID。 |
+| `name` | string | 项目模板已加载到足以获知其名称的阶段。                       |
 
-### `Project` (项目工程资源)
+编写便于人类阅读的规则时可使用 `name`，需要精确匹配时请使用 `id`。在 `permit` 中请优先使用 `id`。项目名称只有在模板加载完成后才可用，而未命中的 permit 会导致直接被拒绝。
 
-| 属性字段 | 数据类型 | 出现条件与说明 |
-| :--- | :--- | :--- |
-| `id` | string | **始终存在**。项目的唯一 ID（在编辑器中创建的项目通常为 GUID 字符串）。 |
-| `name` | string | 项目模板已充分加载并解析出名称后存在。 |
+### `Model` {: #model }
 
-> **提示**：编写人类可读规则时可使用 `name`；若要求 100% 绝对精确匹配，请使用 `id`。在 `permit` 语句中强烈推荐使用 `id`。因为项目名称必须在模板完全加载后才可用，若在加载前评估未命中放行条件，会导致项目加载直接被拒。
+| 属性                                                                         | 类型        | 存在条件                                             |
+| ---------------------------------------------------------------------------- | ----------- | ---------------------------------------------------- |
+| `id`                                                                         | string      | 始终存在。稳定的目录模型键名。                       |
+| `provider_id`                                                                | string      | 该键名在模型目录中成功解析。                         |
+| `model_families`                                                             | set<string> | 解析出的模型声明了所属模型家族。包含该单一家族名称。 |
+| 若要匹配整个供应商而非单个模型，请参阅[实体层级结构](#entity-hierarchy)。 |             |                                                      |
 
-### `Model` (大语言模型资源)
+### `VideoCodec` {: #videocodec }
 
-| 属性字段 | 数据类型 | 出现条件与说明 |
-| :--- | :--- | :--- |
-| `id` | string | **始终存在**。模型目录中声明的稳定模型 Key。 |
-| `provider_id` | string | 该 Key 在模型目录中成功解析到了具体的服务商 ID。 |
-| `model_families` | set<string> | 解析后的模型声明了所属模型家族（包含该单项家族字符串的集合）。 |
+| 属性               | 类型   | 存在条件                                   |
+| ------------------ | ------ | ------------------------------------------ |
+| `id`               | string | 始终存在。探测到的编解码器名称，如 `h264`、`hevc`。 |
+| `container_format` | string | 已知容器封装格式时，如 `mp4`、`mov`。      |
 
-> 若需按服务商批量匹配而非单模型过滤，请参考下方的 [实体层级结构](#entity-hierarchy)。
+### `Artifact` {: #artifact }
 
-### `VideoCodec` (视频编解码器资源)
+节点即将保存的文件，在写入任何字节之前进行检查。
 
-| 属性字段 | 数据类型 | 出现条件与说明 |
-| :--- | :--- | :--- |
-| `id` | string | **始终存在**。探测识别出的编码格式名称，例如 `h264`、`hevc`、`prores`。 |
-| `container_format` | string | 已知容器封装格式时存在，例如 `mp4`、`mov`。 |
+| 属性             | 类型   | 存在条件                                                                            |
+| ---------------- | ------ | ----------------------------------------------------------------------------------- |
+| `capture_policy` | string | 始终存在。正在检查的捕获级别：`producing_node_only` 或 `full_workflow_snapshot`。   |
+| `artifact_type`  | string | Griptape Nodes 检查的每一次保存。Schema 将其标记为可选，因此请使用 `has` 进行保护。 |
 
----
+`artifact_type` 表示文件类型：`image`、`video` 或 `audio`。
 
-## 实体层级结构 (Entity Hierarchy)
+### `MCPTool` {: #mcptool }
 
-### `ModelProvider` (服务商父级层级)
+Griptape Nodes MCP 服务器上的工具，对所有调用方均进行检查：包括编辑器的聊天智能体以及 Claude Code、Cursor 等外部客户端。用户在 **Settings > MCP Servers** 下自行添加的 MCP 服务器上的工具会直接连接，不经过此检查。
 
-每一个 `Model` 资源在逻辑上从属于提供它的服务商父节点，因此你可以使用 Cedar 原生的 `in` 操作符批量管控某个服务商旗下的所有模型，而无需穷举列出具体模型名称。
+| 属性          | 类型   | 存在条件                                                                                             |
+| ------------- | ------ | ---------------------------------------------------------------------------------------------------- |
+| `id`          | string | 始终存在。格式为 `<server id>/<tool name>`，例如 `engine/CreateNodeRequest` 或 `library:acme_render/StartRender`。 |
+| `name`        | string | 始终存在。MCP 客户端调用该工具时使用的名称。                                                         |
+| `server_id`   | string | 始终存在。该工具所属服务器的 ID。请参阅 [`MCPServer`](#mcpserver)。                                  |
+| `server_kind` | string | 始终存在。Griptape Nodes 自身的工具为 `engine`，节点库的工具为 `library`。                           |
+| `read_only`   | bool   | 引擎和节点库的工具始终存在此属性。仅当工具被声明为只读时为 `true`。                                  |
+
+`read_only` 是工具作者的声明，而非引擎执行的检查。未声明该属性的工具其值为 `false`。该属性在 Schema 中为可选，以便声明不可信的服务器可以省略它。针对只读工具编写的规则必须使用 `has` 进行保护。
+
+只读工具不会更改工作流或已保存文件中的任何内容。但在读取过程中它仍然可以运行节点库代码，例如转换节点的值以生成响应。
+
+## 实体层级结构 (Entity hierarchy) {: #entity-hierarchy }
+
+### `ModelProvider` {: #modelprovider }
+
+每个 `Model` 都位于提供它的供应商之下，因此使用 `in` 即可涵盖某供应商的所有模型，而无需逐一指定模型名称。
 
 例如：
 
@@ -128,17 +146,30 @@ forbid(principal, action, resource)
 unless { resource in ModelProvider::"anthropic" };
 ```
 
-服务商 ID 取自算子库 [`model_catalog`](../development/custom_nodes/authoring_libraries.md#model_catalog) 中声明的供应商键名（如 `anthropic` 或 `ollama`）。
+供应商 ID 即为节点库 [`model_catalog`](../development/custom_nodes/authoring_libraries.md#model_catalog) 中的供应商键名，例如 `anthropic` 或 `ollama`。
 
----
+### `MCPServer` {: #mcpserver }
 
-## 上下文运行时事实 (Context Facts)
+每个 `MCPTool` 都位于其所属的服务器之下，因此使用 `in` 可以涵盖某台服务器上的所有工具。
 
-!!! warning "务必对上下文数据进行 `has` 防御"
+| 服务器 ID        | 所属工具                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------- |
+| `engine`         | Griptape Nodes 自身的工具：构建和运行工作流。                                                            |
+| `library:<slug>` | 已加载节点库的工具。`<slug>` 是转为小写并将空格和标点替换为下划线的节点库名称，例如 `library:acme_render`。 |
 
-    所有 `context` 事实在底层均为可选的。Griptape Nodes 仅注入当前能够解析出的上下文事实，其余字段将被省略。因此在读取任何 context 字段之前，必须使用 `has` 关键字先进行校验！
+前缀指明了服务器的来源，因此针对一种类型的服务器编写的规则绝不会误匹配到同名的另一种服务器。
 
-    标准防护写法：先判断记录是否存在，再读取属性值：
+```cedar
+forbid(principal, action == Action::"InvokeMCPTool", resource in MCPServer::"library:acme_render");
+```
+
+## 上下文事实 (Context facts) {: #context-facts }
+
+!!! warning "保护上下文事实"
+
+    所有上下文事实均为可选。Griptape Nodes 会包含它能够解析出的事实并省略其余部分，因此在读取任何一项之前请先使用 `has` 进行检查。
+
+    先保护外层记录，然后再读取内部属性：
 
     ```cedar
     when {
@@ -147,114 +178,136 @@ unless { resource in ModelProvider::"anthropic" };
     }
     ```
 
-| 上下文字段 | 数据类型 | 详细说明 |
-| :--- | :--- | :--- |
-| `active_project.id` | string | 当前活动项目的全局唯一 ID，用作执行引擎注册表键。 |
-| `active_project.name` | string | 活动项目的显示名称（在模板解析完毕后可用）。必须配合自身的 `has` 防护。 |
-| `engine.id` | string | 当前活动引擎的唯一标识。 |
-| `loaded_libraries.names` | set<string> | 截至当前时刻已成功加载的所有算子库名称集合。 |
-| `license_id` | string | 触发当前操作的许可证密钥 ID。 |
-| `org_id` | string | 许可证归属的企业组织 ID。 |
-| `license_type` | string | 席位类型：`"headless"`（无头自动化）或 `"interactive"`（图形交互）。 |
+| 事实                     | 类型        | 说明                                                   |
+| ------------------------ | ----------- | ------------------------------------------------------ |
+| `active_project.id`      | string      | 用作引擎注册表键的不透明项目 ID。                      |
+| `active_project.name`    | string      | 模板加载完成后的项目显示名称。需要单独使用 `has` 保护。 |
+| `engine.id`              | string      | 当前活动引擎的 ID。                                    |
+| `loaded_libraries.names` | set<string> | 截至目前已加载的节点库名称集合。                       |
+| `license_id`             | string      | 许可证密钥的 ID。                                      |
+| `org_id`                 | string      | 许可证所属的组织。                                     |
+| `license_type`           | string      | `"headless"` 或 `"interactive"`。                      |
 
----
+## 项目范围 (Project scope) {: #project-scope }
 
-## 项目管辖范围 (Project Scope)
-
-在可视化构建器中，若将策略模版指定为 **Project-scoped (项目受限)** 模式，构建器会在每一条 Cedar 语句中自动注入以下过滤子句：
+构建器会使用关联的项目，为 Project-scoped（项目范围）模板中的每一条语句添加以下条件：
 
 ```cedar
 when { context has active_project && context.active_project.id == "<project id>" }
 ```
 
-Griptape Nodes 会针对活动项目继承链上的**每一个项目节点**依次执行策略求值。这一机制带来了两个关键架构特质：
+Griptape Nodes 会针对当前活动项目继承链中的每一个项目评估策略。这会带来两个结果：
 
-1. **必须涵盖祖先项目 (Include ancestor projects)**：当一个子项目继承自父项目时，权限判定会沿着继承链层层求值：先评估当前活动项目，随后评估每一个祖先项目。链条上的**每一次求值都必须通过**。因此，针对父项目的 `forbid` 规则会自动连带阻断其所有子项目；同理，若配置项目白名单，必须将链条中涉及的所有祖先项目 ID 一并加入放行规则。
+**包含祖先项目。** 当一个项目继承自父项目时，策略会针对继承链中的每个项目依次运行：首先是当前活动项目，然后是每个祖先项目。每一次运行都必须允许该操作。因此，限定在父项目上的 `forbid` 会阻断其子项目，而项目白名单则必须包含继承链中的每一个项目。
 
-    例如：假设 **Shot 42 (镜头42)** 继承自 **Studio Defaults (工作室全局默认)** 项目。若要在 Shot 42 中放行算子库加载，必须同时为两个项目 ID 声明 permit：
+例如，假设 **Shot 42** 继承自 **Studio Defaults**。要在 Shot 42 中允许加载节点库，需要同时为这两个项目 ID 提供 permit：
 
-    ```cedar
-    permit(principal, action == Action::"LoadLibrary", resource)
-    when {
-      context has active_project &&
-      context.active_project.id == "<Shot 42 id>"
-    };
+```cedar
+permit(principal, action == Action::"LoadLibrary", resource)
+when {
+  context has active_project &&
+  context.active_project.id == "<Shot 42 id>"
+};
 
-    permit(principal, action == Action::"LoadLibrary", resource)
-    when {
-      context has active_project &&
-      context.active_project.id == "<Studio Defaults id>"
-    };
-    ```
+permit(principal, action == Action::"LoadLibrary", resource)
+when {
+  context has active_project &&
+  context.active_project.id == "<Studio Defaults id>"
+};
+```
 
-    若只写了第一个 permit，Shot 42 本身校验通过，但在沿链校验 Studio Defaults 时会因缺少 permit 而被拒。同时，任何匹配 Studio Defaults 的 `forbid` 也会立即在 Shot 42 中生效阻断。
+如果只有第一条 permit，Shot 42 的检查会通过，但 Studio Defaults 的检查会被拒绝。匹配 Studio Defaults 的 `forbid` 同样会在 Shot 42 中拒绝该操作。
 
-2. **考虑默认项目环境 (Default Project)**：除非显式指定切换，否则引擎默认引导启动至[默认系统项目](../guides/projects/projects.md#the-system-defaults)，其固定 ID 为 `<system-defaults>`。你无需手动为该 ID 编写 permit 放行，但显式的 `forbid` 规则在此状态下依然生效。
+**考虑默认项目。** 除非另有设置，否则引擎启动时会进入[默认项目](../guides/projects/projects.md#the-system-defaults)，其 ID 为 `<system-defaults>`。您无需显式 permit 该 ID。但显式的 `forbid` 规则仍然会对它生效。
 
----
+## 溯源 (Provenance) {: #provenance }
 
-## 拒绝拦截注解规范 (Denial Annotations)
+`RecordArtifactProvenance` 决定[产物溯源 (artifact provenance)](../guides/provenance.md) 记录包含多少内容。它遵循与其他检查点不同的规则，因为溯源功能是由 Griptape 授予的，您的模板只能对其进行限制：
 
-Cedar 原生引擎仅会返回拒绝了操作的规则标识，并不会向终端用户解释其具体缺失了什么权限或应当如何解决。Griptape Nodes 引入了三个专有注解（Annotations）来丰富报错上下文。这些注解为 Griptape 的上层约定规范，Cedar 底层引擎在评估策略逻辑时会自动忽略它们：
+- **您的 permit 不会授予任何权限。** 当套餐包含溯源功能时，该功能即处于开启状态；请参阅[产物溯源](../guides/provenance.md)。对于不包含该功能的套餐，模板中的 `permit` 无法将其开启。
+- **省略它不会将其关闭。** 默认拒绝（default deny）不适用于此动作。不包含 `RecordArtifactProvenance` 的 permit 的 Production 模板仍会保持套餐所设定的溯源状态，因此您永远不需要显式 permit 它。
+- **求值报错会将其关闭。** 求值失败的检查会拒绝对应的捕获级别。如果某条语句适用于所有动作，且在未使用 `has` 的情况下直接读取了某个资源属性（例如 `Artifact` 并不具备的 `resource.id`），那么它在每次溯源检查时都会报错失败，导致无法记录任何内容。请为此类语句明确指定适用的动作，或使用 `has` 保护属性。
+- **`forbid` 会限制它。** 与任何其他检查点一样，匹配的 `forbid` 会拒绝相应的捕获级别。
+- **在作用域中指名它会接管项目设置。** 一旦您的模板中有语句在其作用域内指名了该动作（`action == Action::"RecordArtifactProvenance"` 或 `action in [...]`），项目自身的溯源设置就会被忽略，且每次保存均从 `full_workflow_snapshot` 开始检查。即使该语句的 `when` 条件不匹配（例如限定到另一个项目的语句），这一接管规则同样生效。适用于所有动作的语句（例如通配 `permit`）不计入此触发条件。没有位置存放记录的项目（例如基于 0.x 模板的项目）随后将无法保存需要溯源记录的文件。
 
-| 注解标识 | 核心作用与显示位置 |
-| :--- | :--- |
-| `@id("<slug>")` | 为该规则指定一个稳定的语义标识。在触发拒绝时直接展示，替代难读的规则位置编号。 |
-| `@capability("<name>")` | 标识用户当前所缺失的能力项标识，例如 `arbitrary-code-execution`。 |
-| `@advice("<text>")` | 具体的指导建议文案。这是终端用户在报错弹窗或悬浮提示中直接看到的指引文本。 |
+对于每次保存，Griptape Nodes 会按级别逐一检查该动作，`resource.capture_policy` 中携带级别，`resource.artifact_type` 中携带文件类型。它从 `producing_node_only` 开始，如果您的模板指名了该动作，则会继续向上检查到 `full_workflow_snapshot`，否则检查到项目所要求的级别为止。遇到第一个被拒绝的级别时即停止，并按其下一级别进行记录。因此，某个级别被拒绝也会同时阻断其之上的所有级别：禁止 `producing_node_only` 将导致不记录任何内容，即使并未禁止 `full_workflow_snapshot`。
+
+| 您的 `forbid` 匹配的内容                                   | 记录包含的内容               |
+| ---------------------------------------------------------- | ---------------------------- |
+| 无匹配                                                     | 完整工作流。                 |
+| `capture_policy == "full_workflow_snapshot"`               | 仅生成节点，不包含工作流。   |
+| `capture_policy == "producing_node_only"`，或所有级别      | 无：不写入任何记录。         |
+
+完整模板示例请参阅[限制溯源记录](#limit-provenance-records)。
+
+## 拒绝注解 (Denial annotations) {: #denial-annotations }
+
+Cedar 能够标识出拒绝某项操作的规则，但无法解释用户缺少什么权限。Griptape Nodes 使用三个注解来补充这些信息。这三个注解均为 Griptape 约定，Cedar 在评估策略时会忽略它们。
+
+| 注解                    | 用途                                                       |
+| ----------------------- | ---------------------------------------------------------- |
+| `@id("<slug>")`         | 规则的稳定名称。在拒绝消息中显示，以替代基于位置的回退名称。 |
+| `@capability("<name>")` | 用户缺少的能力项，例如 `arbitrary-code-execution`。        |
+| `@advice("<text>")`     | 应对建议。这是用户直接看到的提示句子。                     |
 
 ```cedar
 @id("nodes/no-arbitrary-code")
 @capability("arbitrary-code-execution")
-@advice("当前许可证不允许执行包含任意代码的节点。请联系工作室管理员申请授权。")
+@advice("Nodes that run arbitrary code are not available on this license. Ask your studio admin to enable them.")
 forbid(principal, action == Action::"InstantiateNode", resource)
 when { resource has executes_arbitrary_code && resource.executes_arbitrary_code };
 ```
 
-在编写 `forbid` 规则时，**强烈建议全部附带这些注解**。若缺失 `@advice`，用户在被拦截时只能看到冰冷的规则 ID，而无法获得任何解决引导。
+请为您编写的每一条 `forbid` 添加这些注解。如果没有 `@advice`，用户只能看到策略 ID，却不知道该如何解决被拒绝的问题。
 
-`@capability` 的取值虽然是自由字符串，但为了与系统内置提示保持高度统一，推荐优先复用可视化构建器的规范命名：
+`@capability` 的值为自由格式，Cedar 不会对其进行校验。建议复用由构建器生成的名称，以保持不同模板之间拒绝提示的一致性：
 
-- `library` —— 算子库基础权限
-- `library-lifecycle` —— 算子库生命周期
-- `node-lifecycle` —— 算子节点生命周期
-- `arbitrary-code-execution` —— 任意代码执行拦截
-- `project` —— 项目访问控制
-- `model` —— 具体模型调用
-- `model-provider` —— 模型服务商
-- `model-family` —— 模型家族
-- `video-codec` —— 视频编解码器
+- `library`
+- `library-lifecycle`
+- `node-lifecycle`
+- `arbitrary-code-execution`
+- `project`
+- `model`
+- `model-provider`
+- `model-family`
+- `video-codec`
+- `image-provenance`
+- `video-provenance`
+- `audio-provenance`
+- `mcp-server`
+- `mcp-tool`
+- `mcp-changes-state`
 
----
+请勿使用 `artifact-provenance` 作为标签：该名称专用于表示 Griptape 套餐对该功能的授权。
 
-## 经典实战 Raw Cedar 策略范例
+## 示例 {: #examples }
 
-以下每个示例均为可以直接用于生产环境的完整 Raw Cedar 策略模版。
+以下每个示例都是完整的 Raw Cedar 策略。
 
-### 范例 1：拦截包含任意 Python 代码执行的节点
+### 阻断执行任意代码的节点 {: #block-arbitrary-code-nodes }
 
-该示例包含全局放行语句，构成一套完整的黑名单阻断策略：
+此示例包含通配 permit，使其成为一个完整的黑名单模板：
 
 ```cedar
 permit(principal, action, resource);
 
 @id("nodes/no-arbitrary-code")
 @capability("arbitrary-code-execution")
-@advice("当前许可证已被禁用执行任意代码的算子节点。")
+@advice("Nodes that run arbitrary code are not available on this license.")
 forbid(principal, action == Action::"InstantiateNode", resource)
 when { resource has executes_arbitrary_code && resource.executes_arbitrary_code };
 ```
 
-### 范例 2：拦截不稳定/实验阶段的算子库与节点
+### 阻断不稳定的节点库和节点 {: #block-unstable-libraries-and-nodes }
 
-建议将库与节点的拦截语句分开声明，以便在触发拦截时精准指出用户缺失的对应能力项：
+请对节点库和节点分别使用独立的语句。这样每次拒绝都能准确指明用户缺少的能力项。
 
 ```cedar
 permit(principal, action, resource);
 
 @id("lifecycle/no-experimental-libraries")
 @capability("library-lifecycle")
-@advice("当前许可证已阻断实验性算子库。请向工作室管理员咨询已受审批准入的库名单。")
+@advice("Experimental libraries are blocked on this license. Ask your studio admin which libraries are approved.")
 forbid(principal, action == Action::"LoadLibrary", resource)
 when {
   resource has lifecycle_stage &&
@@ -263,7 +316,7 @@ when {
 
 @id("lifecycle/no-experimental-nodes")
 @capability("node-lifecycle")
-@advice("当前许可证已阻断实验性节点。请使用 STABLE 或 BETA 正式版替代。")
+@advice("Experimental nodes are blocked on this license. Use a STABLE or BETA alternative.")
 forbid(principal, action == Action::"InstantiateNode", resource)
 when {
   resource has lifecycle_stage &&
@@ -271,46 +324,46 @@ when {
 };
 ```
 
-### 范例 3：仅允许调用指定的两家大模型服务商
+### 仅允许两个模型供应商 {: #allow-two-model-providers }
 
-通过 `unless` 子句反转匹配条件，除声明的供应商外全面阻断。由于 `in` 操作符在无法找到匹配祖先时直接返回 false 而非报错，因此无需使用 `has` 进行额外包裹。
+`unless` 子句反转匹配逻辑，阻断除下方指定的两个供应商之外的所有供应商。当资源没有匹配的祖先时，`in` 运算符返回 false 而不是报错，因此不需要 `has` 保护。
 
-限制模型时请同时声明 `OfferModel` 与 `InvokeModel` 检查点。`OfferModel` 负责从界面下拉列表中优雅移除，`InvokeModel` 负责阻断已绑定旧配置的执行流：
+限制模型时请同时指定两个模型检查点。`OfferModel` 会将受拒模型从选择器中移除。`InvokeModel` 会阻断已绑定到这些模型的节点。
 
 ```cedar
 permit(principal, action, resource);
 
 @id("models/approved-providers")
 @capability("model-provider")
-@advice("当前许可证仅被批准使用 Anthropic 与 OpenAI 旗下的大模型。")
+@advice("Only Anthropic and OpenAI models are approved on this license.")
 forbid(principal, action in [Action::"OfferModel", Action::"InvokeModel"], resource)
 unless { resource in ModelProvider::"anthropic" || resource in ModelProvider::"openai" };
 ```
 
-### 范例 4：阻断整个模型家族（如淘汰旧版本）
+### 阻断某个模型家族 {: #block-a-model-family }
 
-因为 `model_families` 是集合类型，使用 Cedar 的 `contains` 函数进行匹配：
+由于 `model_families` 是集合（set），请使用 `contains` 匹配值：
 
 ```cedar
 permit(principal, action, resource);
 
 @id("models/no-claude-3")
 @capability("model-family")
-@advice("Claude 3 家族模型已在当前生产环境中停用下线，请升级切换至 Claude 4。")
+@advice("Claude 3 models are retired on this license. Use Claude 4.")
 forbid(principal, action in [Action::"OfferModel", Action::"InvokeModel"], resource)
 when { resource has model_families && resource.model_families.contains("Claude 3") };
 ```
 
-### 范例 5：仅允许打开和激活指定的白名单项目
+### 允许特定项目 {: #allow-specific-projects }
 
-加载（Load）与激活（Activate）在引擎中属于两个独立把关的检查点，因此规则中需同时声明二者：
+引擎分别对项目加载和激活进行把关，因此该规则同时指定了这两个检查点。
 
 ```cedar
 permit(principal, action, resource);
 
 @id("projects/approved")
 @capability("project")
-@advice("该项目未包含在您的席位授权许可范围内，请联系管理员申请访问权限。")
+@advice("This project is not on your license. Ask your studio admin for access.")
 forbid(principal, action in [Action::"LoadProject", Action::"ActivateProject"], resource)
 unless {
   resource has id &&
@@ -318,30 +371,64 @@ unless {
 };
 ```
 
-### 范例 6：限制视频编码写入格式
+### 限制视频编解码器写入 {: #restrict-codec-writes }
 
-本规则仅针对视频导出写入检查点生效：
+此语句仅指定写入检查点。
 
 ```cedar
 permit(principal, action, resource);
 
 @id("video/no-prores-writes")
 @capability("video-codec")
-@advice("当前许可证未授权导出 ProRes 格式。请选择渲染为 H.264。")
+@advice("Writing ProRes is not permitted on this license. Render to H.264 instead.")
 forbid(principal, action == Action::"WriteVideoCodec", resource)
 when { resource has id && resource.id == "prores" };
 ```
 
-### 范例 7：将安全规则精准限定在指定项目中生效
+### 仅允许某个节点库的只读工具 {: #allow-only-read-only-tools-from-one-library }
 
-Cedar 会通过逻辑 AND 自动组合多个 `when` 子句，因此你可以将项目范围限定与具体的资源判定逻辑分开书写，条理更清晰：
+智能体可以查看节点库的状态，但不能修改它。哪些工具算作只读由节点库自身的声明决定。
+
+```cedar
+@id("mcp/acme-render-read-only")
+@capability("mcp-changes-state")
+@advice("Agents may only read from Acme Render on this license.")
+permit(principal, action == Action::"InvokeMCPTool", resource in MCPServer::"library:acme_render")
+when { resource has read_only && resource.read_only };
+```
+
+此 permit 在打开项目期间限制智能体。当未打开任何项目时，Griptape Nodes 会允许未被任何 `permit` 指名的操作，只有 `forbid` 会阻断它们。若要在未打开项目时也禁止智能体通过 Acme Render 修改任何内容，请添加一条 `forbid`：
+
+```cedar
+@id("mcp/acme-render-no-changes")
+@capability("mcp-changes-state")
+@advice("Agents may only read from Acme Render on this license.")
+forbid(principal, action == Action::"InvokeMCPTool", resource in MCPServer::"library:acme_render")
+unless { resource has read_only && resource.read_only };
+```
+
+### 在所有位置阻断单个 MCP 工具 {: #block-one-mcp-tool-everywhere }
+
+```cedar
+permit(principal, action, resource);
+
+@id("mcp/no-python")
+@capability("mcp-tool")
+@advice("Running Python through an agent is not permitted on this license.")
+forbid(principal, action == Action::"InvokeMCPTool", resource)
+when { resource.name == "make_python_call" };
+```
+
+### 将规则限定到单个项目 {: #scope-a-rule-to-one-project }
+
+Cedar 使用逻辑 AND 组合多个 `when` 子句，因此您可以将项目范围条件与资源条件分开编写：
 
 ```cedar
 permit(principal, action, resource);
 
 @id("show-a/no-experimental-nodes")
 @capability("node-lifecycle")
-@advice("Show A 项目生产封板环境强制锁定为稳定版节点。")
+@advice("Show A is locked to stable nodes.")
 forbid(principal, action == Action::"InstantiateNode", resource)
 when {
   context has active_project &&
@@ -351,41 +438,71 @@ when {
 when { resource has lifecycle_stage && resource.lifecycle_stage == "LABS" };
 ```
 
-### 范例 8：限制 Headless 静默席位的模型调用权限
+### 限制溯源记录 {: #limit-provenance-records }
 
-针对自动化渲染农场或 CI/CD 机器人的席位进行限制：
+每条语句涵盖一种文件类型，与 Permission Editor 中的 Provenance 行一致。`artifact_type` 是可选属性，因此读取它的语句需使用 `has` 进行保护。`capture_policy` 始终存在。
+
+```cedar
+permit(principal, action, resource);
+
+// Video records the producing node, but not the workflow.
+@id("provenance/video-node-only")
+@capability("video-provenance")
+@advice("Video provenance records on this license don't include the workflow.")
+forbid(principal, action == Action::"RecordArtifactProvenance", resource)
+when { resource has artifact_type && resource.artifact_type == "video" }
+when { resource.capture_policy == "full_workflow_snapshot" };
+
+// Audio records nothing.
+@id("provenance/no-audio")
+@capability("audio-provenance")
+@advice("Audio files don't get provenance records on this license.")
+forbid(principal, action == Action::"RecordArtifactProvenance", resource)
+when { resource has artifact_type && resource.artifact_type == "audio" };
+```
+
+若要彻底关闭溯源记录，请不带任何条件地禁止该动作：
+
+```cedar
+permit(principal, action, resource);
+
+@id("provenance/off")
+@capability("artifact-provenance-off")
+@advice("Provenance records are turned off on this license.")
+forbid(principal, action == Action::"RecordArtifactProvenance", resource);
+```
+
+### 限制无头 (Headless) 许可证 {: #restrict-headless-licenses }
 
 ```cedar
 permit(principal, action, resource);
 
 @id("headless/no-model-invocation")
 @capability("model")
-@advice("无头自动化席位在此套餐策略下不可直接发起云端大模型调用。")
+@advice("Headless licenses cannot call models on this plan.")
 forbid(principal, action == Action::"InvokeModel", resource)
 when { context has license_type && context.license_type == "headless" };
 ```
 
----
+## 常见陷阱 (Gotchas) {: #gotchas }
 
-## 易错陷阱与排坑要点 (Gotchas)
+### 保护可选属性 {: #guard-optional-attributes }
 
-### 1. 务必对可选属性执行 `has` 防护检查 {: #guard-optional-attributes }
-
-尝试读取一个不存在的可选属性会导致 Cedar 引擎抛出求值异常。Cedar 会将产生异常的条件视为“未满足 (unsatisfied)”，而 Griptape Nodes 引擎的安全机制则会对任何无法完全干净求值的操作**直接执行拒绝 (Deny)**。因此，未经保护的裸属性读取会导致 `forbid` 规则意外漏掉缺少该属性的合法资源，进而导致后续判定失控。
+读取缺失的属性会产生错误。Cedar 会将包含错误的条件视为未满足，而引擎则会拒绝任何无法干净求值的操作。因此，未加保护的读取可能会使 `forbid` 漏掉没有该属性的资源，并阻断不携带该事实的合法操作。
 
 ```cedar
-// 错误写法：会导致所有未显式声明 lifecycle_stage 的普通节点全部被连带阻断
+// Wrong. Denies every node type with no declared lifecycle stage.
 forbid(principal, action == Action::"InstantiateNode", resource)
 when { resource.lifecycle_stage == "LABS" };
 
-// 正确写法：先校验属性存在，再判断属性值
+// Right.
 forbid(principal, action == Action::"InstantiateNode", resource)
 when { resource has lifecycle_stage && resource.lifecycle_stage == "LABS" };
 ```
 
-由于 `&&` 是短路求值的，务必将 `has` 校验放置在最左侧。
+由于 `&&` 具有短路求值特性，请将 `has` 保护放在最前面。
 
-对于多层嵌套属性，每一层都需要单独保护。`context has active_project` 并不代表 `active_project` 一定拥有 `name`：
+请逐层保护嵌套事实。`context has active_project` 并不能保证当前活动项目一定具有 `name` 属性：
 
 ```cedar
 when {
@@ -395,18 +512,19 @@ when {
 }
 ```
 
-### 2. 严防属性与 Action 名称拼写手误
+### 检查名称拼写错误 {: #check-names-for-typos }
 
-Griptape 节点引擎在加载 Cedar 策略时，**不会针对业务架构 Schema 强校验字段拼写**。诸如 `resource.lifecycle_stge`（少写 a）或 `Action::"LoadLibrry"`（少写 a）等拼写错误能够被 Cedar 语法解析器正常解析通过，但在实际运行时**永远无法匹配中任何真实事件**，导致策略形同虚设或静默失效。
+引擎不会对照 Schema 校验 Cedar 策略。诸如 `resource.lifecycle_stge` 或 `Action::"LoadLibrry"` 之类的拼写错误可以正常通过语法解析，但不会匹配任何内容，从而导致规则看似不起作用。
 
-### 3. Production 严格白名单模式下切勿遗漏必要检查点
+### 允许每一个必需的检查点 {: #permit-every-required-checkpoint }
 
-如果一个 Production 模板仅放行了 `permit(..., action == Action::"LoadLibrary", ...)`，那么库的加载确实可以通过，但 Cedar 的 Default Deny 机制会直接将后续的 `InstantiateNode`、`OfferModel` 等一切其他操作全部封死！
-
-在手写纯白名单策略时，要么挂载另一个包含宽泛放行的模版，要么在一份策略中将整个工作流运转所需的全部检查点完整声明：
+如果一个 Production 模板仅允许了 `LoadLibrary`，则节点库加载可以正常工作，但默认拒绝机制会阻断其他受检查点管控的操作。请指明工作流所需的每一项操作，或者附加另一个允许这些操作的模板。`RecordArtifactProvenance` 是例外：它永远不需要 permit（请参阅[溯源 (Provenance)](#provenance)）。
 
 ```cedar
-// 宽泛放行当前引擎管辖的所有检查点基线
+// Permits only library loading.
+permit(principal, action == Action::"LoadLibrary", resource);
+
+// Broad permit covering every current checkpoint.
 permit(principal, action in [
   Action::"LoadLibrary",
   Action::"InstantiateNode",
@@ -415,14 +533,7 @@ permit(principal, action in [
   Action::"OfferModel",
   Action::"InvokeModel",
   Action::"ReadVideoCodec",
-  Action::"WriteVideoCodec"
+  Action::"WriteVideoCodec",
+  Action::"InvokeMCPTool"
 ], resource);
 ```
-
----
-
-## 延伸阅读
-
-- [企业管理看板 (Admin Dashboard)](admin_dashboard.md) —— 深入了解可视化权限构建器与访问组管理
-- [企业管理服务器 (Admin Server)](admin_server.md) —— 内网代理服务器的出站白名单机制
-- [算子库创作规范 (Authoring Libraries)](../development/custom_nodes/authoring_libraries.md) —— 了解算子库元数据与模型目录声明规范

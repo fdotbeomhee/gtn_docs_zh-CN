@@ -1,222 +1,216 @@
-# 系统架构总览 (Architecture)
+# 系统架构 (Architecture) {: #architecture }
 
-Griptape Nodes 由两个核心程序协同构成：用于构建工作流的可视化**编辑器 (Editor)**，以及在你完全掌控的计算机器上运行工作流的底层**应用服务 (Application)**。应用服务负责调度执行运算、持久化管理你的本地工作区数据，并且仅在遇到自身无法独立完成的极少数特定服务时，才向上游 Griptape Cloud 发起请求。
+Griptape Nodes 由两个程序组成：用于构建工作流的**编辑器 (Editor)**，以及在您控制的机器上执行工作流的**应用程序 (Application)**。应用程序负责执行具体工作、保存数据，并仅在少数自身无法独立完成的任务上调用 Griptape Cloud。
 
-这种架构形态在各类部署模式下保持高度一致。不同部署形态之间的唯一区别，仅在于**从你的计算工作站到 Griptape Cloud 之间的网络路由拓扑路径**：
+无论采用哪种部署方式，这一基本形态都保持不变。唯一改变的是从您的机器到 Griptape Cloud 的网络路径：
 
-- **[SaaS 默认公网直连架构](#saas-configuration)**：开箱即用的默认模式。你的工作站机器直接通过公网连接 Griptape Cloud。
-- **[On-Premises 企业私有化内网架构](#on-premises-configuration)**：终端工作站完全与公网物理隔离。所有机器仅能通过由企业自行架设的一台内网 [Admin Server 管理服务器](enterprise/admin_server.md) 中继访问 Griptape Cloud。
+- **[SaaS 配置](#saas-configuration)**为默认模式。您的机器直接连接 Griptape Cloud。
+- **[本地部署配置 (On-premises configuration)](#on-premises-configuration)** 使您的机器隔离于公共互联网之外。它们仅通过您自行运行的单台[管理服务器 (Admin Server)](enterprise/admin_server.md) 访问 Griptape Cloud。
 
-无论采用哪种拓扑，所运行的软件代码与执行语义完全相同。在不同模式间切换，改变的仅仅是网络通信路由，而不是软件产品本身。
+两种配置运行完全相同的软件。在两者之间切换只是改变路由路径，而非改变产品本身。
 
----
+## 核心组件 {: #the-pieces }
 
-## 核心软件组件 (The pieces)
+| 组件                       | 说明                                                                                                                                                                                                                       | 运行位置                                           |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| **编辑器 (Editor)**        | 构建工作流的可视化画布。                                                                                                                                                                                                   | 在您的浏览器中，或捆绑在 Griptape Nodes Desktop 内。 |
+| **应用程序 (Application)** | 运行工作流的程序，以 [`griptape-nodes`](https://pypi.org/project/griptape-nodes/) 形式分发。它负责执行节点图、管理您的工作区，并强制执行您的许可证所授予的权限。                                                           | 在您的机器上。                                     |
+| **引擎 (Engine)**          | 开源工作流运行时，以 [`griptape-nodes-engine`](https://pypi.org/project/griptape-nodes-engine/) 形式分发，源码托管于 [griptape-nodes-engine](https://github.com/griptape-ai/griptape-nodes-engine)。负责加载节点库并执行节点图。 | 在应用程序内部。                                   |
 
-| 核心组件 | 组件性质与核心职责 | 物理运行位置 |
-| :--- | :--- | :--- |
-| **编辑器 (Editor)** | 用于可视化搭建与调试节点图谱的图形画布界面。 | 运行在你的 Web 浏览器中，或直接封装在 Griptape Nodes Desktop 客户端中。 |
-| **应用服务 (Application)** | 执行与驱动工作流的核心服务，通过 [`griptape-nodes`](https://pypi.org/project/griptape-nodes/) 分发。负责执行图拓扑调度、管理本地工作区文件，并在本地强行实施席位许可证授予的 Cedar 权限策略。 | 运行在你的本地物理机或计算节点上。 |
-| **执行引擎 (Engine)** | 开源的工作流运行时内核，通过 [`griptape-nodes-engine`](https://pypi.org/project/griptape-nodes-engine/) 分发（开源源码位于 [griptape-nodes-engine](https://github.com/griptape-ai/griptape-nodes-engine)）。负责动态加载算子库并执行算子图计算。 | 运行在应用服务内部。 |
+引擎是工作流实际执行的地方，并且完全开源，因此任何关于工作流如何运行或在何处写入文件的细节都可以进行代码审计。它不是一个独立的部署目标：编辑器连接到应用程序，绝不会直接连接到引擎。
 
-执行引擎（Engine）是工作流实际计算发生的场所，且完全开源。这意味着你可以自由审查和审计关于工作流如何执行、在何处读写文件以及如何处理内存数据的每一个技术细节。它不是一个独立的部署目标：可视化编辑器始终连接到应用服务（Application），绝不直接连接底层引擎。
+[Griptape Nodes Desktop](installation.md#griptape-nodes-desktop-recommended) 捆绑了编辑器，并随附带有锁定版本 Python 解释器的应用程序，因此无需单独安装任何组件。
 
-[Griptape Nodes 桌面客户端 (Desktop)](installation.md#griptape-nodes-desktop-recommended) 完整打包了前端编辑器，并内置了预装锁定版本 Python 解释器的应用服务，因此你无需额外手动安装任何复杂的 Python 依赖环境，开箱即用。
+## 数据存储在哪里 {: #where-your-data-lives }
 
----
+您创建的几乎所有内容都会写入您的**工作区 (workspace)**：这是应用程序进行读写操作的单一根目录，所有相对路径均相对于该目录解析。其位置由您自行选择。默认情况下它是位于应用程序旁边的文件夹，但您可以将其指向机器能够访问的任何位置，包括 NAS 挂载或 LucidLink 等网络附加存储——这也是将项目数据保存在共享基础设施上的工作室常用的部署方式。请参阅[工作区 (Workspace)](guides/projects/workspace.md)。
 
-## 你的数据资产存放在哪里？ (Where your data lives)
+因此，当您关心数据去向时，只需查看工作区即可。应用程序会将数据写入您配置的路径，默认情况下下表中的任何内容都不会发送到 Griptape Cloud。
 
-你在使用过程中创作和生成的几乎所有资产，均直接写入到你的**工作区 (Workspace)** 中。工作区是应用服务读取和写入的单一根目录，所有相对路径均以此为基准进行解析。其物理存储路径完全由你自行决定。默认情况下它是位于应用目录旁边的一个文件夹，但你可以将其自由重定向至机器能够挂载访问的任何路径，包括 NAS 网络共享存储或 LucidLink 云挂载盘——这也是影视动画工作室将项目工程集中保存在共享基础设施上的通用标准做法。详见 [工作区配置指南](guides/projects/workspace.md)。
+| 内容                           | 存储位置                                                                     | 是否发送到 Griptape Cloud？                  |
+| ------------------------------ | ---------------------------------------------------------------------------- | -------------------------------------------- |
+| 工作流和项目文件               | 您的工作区                                                                   | 否                                           |
+| 生成的资产：图像、视频、音频   | 您的工作区                                                                   | 否，除非您将存储后端切换为 Griptape Cloud    |
+| 密钥 (Secrets) 和 API 密钥     | 环境变量，其次是工作区中的 `.env` 文件，然后是用户配置目录中的 `.env` 文件   | 否                                           |
+| 会话历史记录                   | 您的工作区                                                                   | 否                                           |
+| 节点库                         | 安装在运行应用程序的机器上，每个节点库位于各自独立的虚拟环境中               | 否                                           |
 
-因此，当你评估企业数据安全边界时，工作区是唯一的审计锚点。应用服务仅会读写你显式指定的本地路径，**下表所列的任何数据项默认情况下绝对不会发送至 Griptape Cloud**：
+有两项设置可以改变这一行为，它们默认均处于关闭状态，且记录在[配置指南 (Configuration)](guides/configuration.md) 中：
 
-| 数据内容分类 | 实际存储位置 | 是否会发送至 Griptape Cloud？ |
-| :--- | :--- | :--- |
-| 工作流与项目工程文件 (`.py` / `.json`) | 你的本地工作区 | **绝不发送** |
-| 生成的多媒体资产：图像、视频、音频 | 你的本地工作区 | **绝不发送**（除非你主动将存储后端切换为云端存储桶） |
-| 环境变量、Secrets 与第三方 API 密钥 | 依次读取环境变量、工作区内的 `.env` 文件、用户目录配置 | **绝不发送** |
-| 聊天交互与会话上下文历史 | 你的本地工作区 | **绝不发送** |
-| 算子库 (Node Libraries) 代码及虚拟环境 | 安装在运行应用服务的机器本地，每个算子库拥有独立的 Python 虚拟环境 | **绝不发送** |
+- **存储后端 (Storage backend)。** 默认为 `local`，即将资产写入您的工作区。将其设置为 `gtc` 后，生成的资产将改为保存到 Griptape Cloud 存储桶（bucket）中。
+- **同步工作流 (Synced workflows)。** 选择启用后，可通过 Griptape Cloud 存储桶同步工作流，以便在多台机器之间共享。
 
-仅在以下两项可选配置下，数据才会离开本地（两项在出厂时**默认全部处于关闭状态**，详见 [配置指南](guides/configuration.md)）：
+除此之外，数据只有在工作流主动发送时才会离开工作区：调用模型供应商的节点会将该节点的输入发送给对应的供应商。这正是下一节的内容。
 
-1. **存储后端 (Storage Backend)**：默认值为 `local`（将资产写入本地工作区）。若将其显式修改为 `gtc`，生成的中间资产将转存至 Griptape Cloud 云端存储桶中；
-2. **工作流云端同步 (Synced Workflows)**：开启该选项后，工作流文件将通过 Griptape Cloud 存储桶进行跨设备自动同步与漫游。
+## 哪些内容会与 Griptape Cloud 通信 {: #what-talks-to-griptape-cloud }
 
-除上述明确的主动配置外，数据离开工作区的唯一可能，就是**工作流自身的设计行为**：例如某个节点显式调用了第三方商业大模型服务商，该节点的输入 Prompt 自然会被发送至该服务商的 API。关于与外部服务的交互细节，请参阅下一小节。
+应用程序仅在少数功能上依赖 Griptape Cloud。以下是完整列表：
 
----
+| 功能                       | 是否必需？                             | 跨越边界的数据内容                                                           |
+| -------------------------- | -------------------------------------- | ---------------------------------------------------------------------------- |
+| **许可证与会话**           | **是。** 没有它应用程序将无法运行。    | 您的许可证，以及会话分配、续期和释放调用。不包含任何工作流内容。             |
+| **权限权益 (Entitlements)**| 是，随会话一起解析                     | 您的许可证所授予的权限，返回给应用程序并由其在本地强制执行                   |
+| **模型代理 (Model proxy)** | 否                                     | 指向该代理的节点的提示词和输入，将被转发给模型供应商                         |
+| **存储桶与资产**           | 否，需主动启用                         | 您选择同步的资产和工作流                                                     |
+| **Nodes API WebSocket**    | 否                                     | 当编辑器和应用程序不在同一台机器上时，传输两者之间的事件                     |
+| **管理看板 (Admin Dashboard)** | 否，仅限管理员                     | 通过浏览器进行许可证和权限管理。请参阅[管理看板 (Admin Dashboard)](enterprise/admin_dashboard.md)。 |
 
-## 哪些服务需要与 Griptape Cloud 通信？ (What talks to Griptape Cloud)
+**许可证验证是唯一的硬性依赖。** 许可证是允许应用程序运行的凭证：应用程序校验许可证、请求 Griptape Cloud 分配会话、接收附加在许可证上的权限，并在运行期间于本地强制执行这些权限。工作流内容绝不会参与该交互过程。关于激活流程，请参阅[使用管理服务器 (Using the Admin Server)](enterprise/using_the_admin_server.md)。
 
-应用服务仅在以下极少数特定功能场景下依赖 Griptape Cloud。以下为完整的交互清单：
+模型调用完全不必经过 Griptape Cloud。您可以使用自己的 API 密钥将节点指向第三方供应商，或者指向在 Ollama 或 LM Studio 下本地运行的模型，后一种情况下提示词绝不会离开本机。请参阅 [AI 供应商 (AI Providers)](guides/agent/providers/index.md)。
 
-| 能力项 | 是否为强制依赖？ | 跨越安全边界传输的数据内容 |
-| :--- | :--- | :--- |
-| **许可证鉴权与会话管理** | **是 (强制依赖)**。应用服务必须依赖它才能合法运行。 | 你的许可证密钥，以及会话分配 (`allocate`)、续期 (`renew`) 和释放 (`release`) 请求。**绝不包含任何工作流业务内容**。 |
-| **权限权利清单 (Entitlements)** | 是，在会话分配与握手时一并返回。 | 你的席位许可证所绑定的 Cedar 权限策略规则。由云端返回给本地应用服务，并由应用服务在本地强行拦截和执行。 |
-| **云端模型代理中继 (Model Proxy)** | 否 (可选)。 | 当节点显式选择通过云端代理路由时，传入该节点的 Prompt 提示词与输入参数会被中继转发给对应的模型服务商。 |
-| **存储桶与云端资产 (Buckets & Assets)** | 否 (默认关闭，需用户主动开启)。 | 仅在开启云端同步时传输你选择同步的资产和工作流。 |
-| **Nodes API WebSocket 中继** | 否 (仅跨机模式使用)。 | 当前端编辑器与后端应用服务不在同一台物理机器上时，用于在云端中继转发编辑器与应用之间的操作事件。 |
-| **管理看板 (Admin Dashboard)** | 否 (仅供企业管理员使用)。 | 在浏览器中进行席位发证、访问组划分与权限策略编排。详见 [企业管理看板](enterprise/admin_dashboard.md)。 |
+### 编辑器如何连接到应用程序 {: #how-the-editor-reaches-the-application }
 
-**许可证鉴权是系统唯一的强依赖项。** 许可证是允许应用服务启动运行的合法凭据：应用启动时会验证许可证、向 Griptape Cloud 请求分配一个活跃并发会话、拉取挂载在该席位上的 Cedar 策略，并在本地运行时全程把关。工作流的图拓扑、参数与数据内容**绝不参与该握手流转**。激活流程详见 [使用企业管理服务器激活](enterprise/using_the_admin_server.md)。
+编辑器和应用程序是独立的程序，因此它们之间的事件传递需要传输通道：
 
-模型调用也完全可以做到**与 Griptape Cloud 零交互**：你可以在节点上直接配置第三方供应商的私有 API Key（直连外部服务），或者直接调用运行在内网的 Ollama 或 LM Studio 本地大模型。在此类场景下，Prompt 提示词与推理结果 100% 停留在你的内网或本机中。详见 [AI 供应商指南](guides/agent/providers/index.md)。
+- **直接 WebSocket (Direct WebSocket)。** 应用程序在本地监听，编辑器直接连接到它。事件绝不会离开本机。当您使用许可证激活时，Griptape Nodes Desktop 使用的就是这种方式。
+- **Nodes API WebSocket。** 编辑器和应用程序各自向 Griptape Cloud 发起出站连接，由云端在两者之间中继事件。这使得浏览器中的编辑器能够驱动另一台机器上的应用程序。
 
-### 前端编辑器与后端应用服务的连接机制
+流水线脚本和 DCC 面板等其他程序也可以通过相同的方式以及本地 HTTP 端点连接到应用程序。请参阅[传输通道 (Transports)](guides/transports.md)。
 
-由于前端编辑器与后端应用服务属于两个解耦的独立程序，二者之间的状态同步与指令交互依赖以下两种 WebSocket 传输通道之一：
+这一区别对于隐私保护至关重要，因为编辑器流量携带着工作流内容：节点图、参数值以及生成资产的预览。在直接 WebSocket 模式下，这些内容完全不会暴露到网络中。无论采用哪种方式，您的工作区都保留在运行工作流的机器上。下方的 [SaaS 配置](#saas-configuration)部分绘制了这两种部署结构。
 
-1. **直接直连 WebSocket (Direct WebSocket)**：应用服务在本地监听端口，编辑器直接发起内网 TCP/WebSocket 连接。所有交互事件、连线拓扑和状态**完全不出本机或内网**。这也是 Griptape Nodes Desktop 桌面客户端在通过许可证激活时采用的原生工作机制；
-2. **Nodes API 云端中继 WebSocket**：前端编辑器与后端应用服务分别向 Griptape Cloud 发起出站长连接，由云端负责在双向之间中继转发事件。这种模式允许用户在轻薄便携笔记本的浏览器中打开编辑器，直接远程驱动处于机房或高性能工作站上的运算服务。
+## SaaS 配置 {: #saas-configuration }
 
-这种区别对数据隐私至关重要：因为编辑器与应用之间的通信流量承载着完整的工作流内容（节点拓扑图、参数数值、生成的图像/音视频缩略图预览）。在 Direct WebSocket 模式下，这些敏感数据完全被锁死在内网，不会暴露至公网。无论采用哪种模式，你的本地工作区始终驻留在运行工作流的机器本地。
+默认配置。您的机器直接连接 Griptape Cloud，因此无需在您这一侧部署任何服务。此配置有两种变体，仅在编辑器连接应用程序的方式上有所不同。
 
----
+在本页面的全部三张架构图中，实线代表必需连接，虚线代表可选连接，双向箭头表示数据沿同一路径返回。Griptape Nodes 运行唯一不可或缺的流量是许可证验证。
 
-## SaaS 公网直连架构 (SaaS Configuration) {: #saas-configuration }
+### 编辑器和引擎在同一台机器上 {: #editor-and-engine-on-the-same-machine }
 
-这是个人与中小型团队开箱即用的默认架构。你的工作站直接访问 Griptape Cloud，无需企业 IT 部门部署任何中继网关。根据编辑器与应用服务所处物理位置的不同，细分为两种具体形态。
-
-> **图示阅读约定**：在本文档的所有架构拓扑图中，**实线**表示必须通畅的必要连接，**虚线**表示可选功能连接；**双向箭头**表示数据沿同一网络链路原路返回。全系统中**唯一不可或缺的外部流量仅为许可证握手流量**。
-
-### 1. 编辑器与引擎部署在同一台机器上
-
-这是安装 Griptape Nodes Desktop 桌面客户端获得的默认架构。前端编辑器直接通过本机 Direct WebSocket 与内置的应用服务通信，因此任何工作流业务内容绝对不会触碰外网。
+使用 Griptape Nodes Desktop 时的标准结构。编辑器直接连接到托管引擎的应用程序，因此没有任何工作流内容会接触网络。
 
 ```mermaid
 flowchart TB
-    subgraph machine["你的本地工作站 (Your machine)"]
+    subgraph machine["您的机器 (Your machine)"]
         direction TB
-        editor["前端编辑器 (Editor)"]
-        app["Griptape Nodes 应用服务<br/>引擎内核 + 本地 Cedar 策略执行"]
-        workspace[("工作区 (Workspace)<br/>工作流、多媒体资产、Secrets")]
-        local["本地大模型<br/>Ollama、LM Studio 等"]
-        editor <-->|"本机 Direct WebSocket 直连"| app
+        editor["编辑器 (Editor)"]
+        app["Griptape Nodes 应用程序<br/>引擎 + 策略强制执行"]
+        workspace[("工作区 (Workspace)<br/>工作流、资产、密钥")]
+        local["本地模型<br/>Ollama, LM Studio"]
+        editor <-->|"直接 WebSocket"| app
         app <--> workspace
         app <-.-> local
     end
 
-    subgraph cloud["Griptape Cloud 云端管控面"]
+    subgraph cloud["Griptape Cloud"]
         direction TB
-        control["许可证鉴权与会话管理<br/>Cedar 权限策略清单下发"]
-        modelproxy["云端模型代理中继"]
-        buckets["云端存储桶与资产同步"]
+        control["许可证与会话<br/>权限权益 (Entitlements)"]
+        modelproxy["模型代理 (Model proxy)"]
+        buckets["存储桶与资产"]
     end
 
-    providers["第三方大模型服务商 (OpenAI / Anthropic 等)"]
+    providers["第三方模型供应商"]
 
-    app <==>|"出站发起许可证与会话握手<br/>回传 Cedar 权限策略"| control
-    app <-.->|"可选：Prompt 提示词转发<br/>回传大模型流式响应"| modelproxy
-    app <-.->|"可选：资产与工作流同步"| buckets
+    app <==>|"发送许可证 + 会话<br/>返回权限权益"| control
+    app <-.->|"发送提示词<br/>返回生成结果"| modelproxy
+    app <-.->|"可选同步"| buckets
     modelproxy <--> providers
-    app <-.->|"可选：使用开发者自带 API Key 直连"| providers
+    app <-.->|"您自己的 API 密钥"| providers
 ```
 
-### 2. 编辑器与引擎部署在不同的物理机器上
+### 编辑器和引擎在不同的机器上 {: #editor-and-engine-on-different-machines }
 
-适用于希望在轻量笔记本的浏览器中编辑工作流，但让计算任务跑在高性能独立服务器上的分布式场景。此时前端编辑器与远程应用服务各自向 Griptape Cloud 的 Nodes API WebSocket 发起**单向出站连接**，由云端负责双向中继事件。
+当您希望在比手头终端配置更高的机器上运行引擎，或者在笔记本电脑的浏览器中使用编辑器时，可采用此结构。编辑器和应用程序各自向 Nodes API WebSocket 建立一条**出站 (outbound)** 连接，由其在两者之间中继事件。
 
 ```mermaid
 flowchart TB
-    subgraph remote["远端终端设备 (笔记本/平板等)"]
-        editor["Web 浏览器中的前端编辑器"]
+    subgraph remote["任何其他机器"]
+        editor["编辑器 (Editor)<br/>在浏览器中"]
     end
 
-    subgraph machine["计算节点工作站 (High-End Machine)"]
+    subgraph machine["您的机器"]
         direction TB
-        app["Griptape Nodes 应用服务<br/>引擎内核 + 本地 Cedar 策略执行"]
-        workspace[("工作区 (Workspace)<br/>工作流、多媒体资产、Secrets")]
-        local["本地大模型<br/>Ollama、LM Studio 等"]
+        app["Griptape Nodes 应用程序<br/>引擎 + 策略强制执行"]
+        workspace[("工作区 (Workspace)<br/>工作流、资产、密钥")]
+        local["本地模型<br/>Ollama, LM Studio"]
         app <--> workspace
         app <-.-> local
     end
 
-    subgraph cloud["Griptape Cloud 云端管控面"]
+    subgraph cloud["Griptape Cloud"]
         direction TB
-        wsapi["Nodes API<br/>WebSocket 中继"]
-        control["许可证、<br/>会话状态、<br/>权限策略下发"]
-        modelproxy["云端模型<br/>代理中继"]
-        buckets["存储桶<br/>与资产同步"]
+        wsapi["Nodes API<br/>WebSocket"]
+        control["许可证、<br/>会话、<br/>权限权益"]
+        modelproxy["模型<br/>代理"]
+        buckets["存储桶<br/>与资产"]
     end
 
-    providers["第三方大模型服务商"]
+    providers["第三方模型供应商"]
 
-    editor <-.->|"单向出站长连接"| wsapi
-    app <-.->|"单向出站长连接"| wsapi
-    app <==>|"出站发起许可证握手<br/>回传权限策略"| control
-    app <-.->|"模型请求中继"| modelproxy
-    app <-.->|"可选资产同步"| buckets
+    editor <-.->|"出站"| wsapi
+    app <-.->|"出站"| wsapi
+    app <==>|"发送许可证<br/>返回权限权益"| control
+    app <-.->|"模型调用"| modelproxy
+    app <-.->|"可选同步"| buckets
     modelproxy <--> providers
-    app <-.->|"使用自带 API Key 直连"| providers
+    app <-.->|"您自己的 API 密钥"| providers
 ```
 
-由于两端均为主动向外拨号出站，因此该方案**不需要在机房端开放任何入站端口 (Inbound Port)**，双方也无需知晓对方的物理 IP 地址。但相应的权衡是：编辑器与引擎之间的控制流数据（节点图、参数值、生成的缩略图预览）将会经过公网 Griptape Cloud。工作区依然完好保存在运行引擎的机器上，计算依然在本地发生。
+由于两端都是主动向外发起连接，因此这种结构无需开放任何入站端口，两台机器也无需知道对方的地址。代价是编辑器流量现在会穿过互联网：节点图、参数值和资产预览会经过 Griptape Cloud。您的工作区不会移动，工作流仍然在托管引擎的机器上运行。
 
-> **重要合规说明**：上述跨机模式**不适用于纯离线内网私有化环境**。由于 Nodes API WebSocket 属于公网托管服务，企业私有化部署架构必须统一使用 Direct WebSocket 本地连接，从而将所有工作流事件彻底锁死在企业内网中。
+**这两种变体均不适用于本地私有化部署。** Nodes API WebSocket 是一项 Griptape Cloud 服务，因此本地部署使用直接连接，从而将工作流事件保留在您的内网中。
 
----
+## 本地部署配置 (On-premises configuration) {: #on-premises-configuration }
 
-## On-Premises 企业私有化内网架构 (On-premises configuration) {: #on-premises-configuration }
-
-在影视特效制作公司、游戏大厂或军工金融等高安全合规要求场景下，企业内网的成百上千台计算工作站和渲染节点**被物理切断外网访问路由**。此时企业在内网部署一台 [Admin Server 管理服务器](enterprise/admin_server.md)，作为全内网唯一允许触碰公网的出口网关。IT 部门仅需在核心防火墙上针对这台机器配置单点放行，即可完成对全企业集群的安全合规接入：
+您的机器没有通往公共互联网的路由。它们通过您在内网中运行的[管理服务器 (Admin Server)](enterprise/admin_server.md) 连接 Griptape Cloud，因此您只需在防火墙中放行一台主机，而不必为每台机器单独放行。
 
 ```mermaid
 flowchart TB
-    subgraph network["企业内部受控局域网 (Your network)"]
+    subgraph network["您的内网 (Your network)"]
         direction TB
-        editor["前端编辑器<br/>(内置于 Desktop 客户端)"]
-        app["Griptape Nodes 应用服务<br/>引擎内核 + 本地 Cedar 策略执行"]
-        workspace[("工作区 (Workspace)<br/>工作流、多媒体资产、Secrets")]
-        local["内网私有大模型<br/>Ollama、LM Studio、vLLM 等"]
-        admin["企业 Admin Server 管理服务器<br/>单点公网出口中继<br/>支持 API 出站路径白名单过滤"]
-        editor <-->|"Direct WebSocket 直连<br/>绝不离开企业内网"| app
+        editor["编辑器 (Editor)<br/>捆绑于 Desktop 内"]
+        app["Griptape Nodes 应用程序<br/>引擎 + 策略强制执行"]
+        workspace[("工作区 (Workspace)<br/>工作流、资产、密钥")]
+        local["本地模型<br/>Ollama, LM Studio"]
+        admin["Admin Server<br/>单一出站节点<br/>可选路径过滤"]
+        editor <-->|"直接 WebSocket<br/>绝不离开您的内网"| app
         app <--> workspace
         app <-.-> local
-        app <-->|"内网 HTTPS 请求"| admin
-        %% 隐式对齐约束
+        app <-->|"HTTPS，内网通信"| admin
+        %% Invisible link: keeps the Admin Server on its own rank below the
+        %% local models, so the egress edge does not pass behind them.
         local ~~~ admin
     end
 
-    subgraph cloud["Griptape Cloud 公网管控面"]
+    subgraph cloud["Griptape Cloud"]
         direction TB
-        control["许可证鉴权与会话管理<br/>Cedar 权限策略清单下发"]
-        modelproxy["云端模型代理中继"]
+        control["许可证与会话<br/>权限权益 (Entitlements)"]
+        modelproxy["模型代理 (Model proxy)"]
     end
 
-    admin <==>|"HTTPS 出口：全内网唯一<br/>离开企业防火墙的加密流量"| control
-    admin <-.->|"严格受控：仅在管理员白名单中显式放行时中继"| modelproxy
+    admin <==>|"HTTPS：唯一离开<br/>您内网的流量"| control
+    admin <-.->|"仅在您允许时才放行"| modelproxy
 ```
 
-企业私有化架构具备三大核心安全支柱：
+该配置具备三个核心特性：
 
-1. **工作流的设计与运算绝不越过安全边界**：客户端桌面版完整打包了前端画布，无需连网下载任何 Web 静态资源；其通过内网 Direct WebSocket 与本地应用服务通信。工作流拓扑、中间计算多媒体以及环境变量均驻留在机器本地工作区。配合内网部署的开源模型服务（如 vLLM、Ollama），**整个工作流从触发到渲染输出可以做到 100% 零数据包出网**；
-2. **单一出站主机，出站内容完全透明受控**：所有工作站客户端统一将服务端点指向 Admin Server，而非公网 `cloud.griptape.ai`。管理员不仅在物理边界上仅需维护单一 IP 的防火墙规则，还可以在 Admin Server 的配置文件中启用严格的路径白名单模式（[Forwarding Rules](enterprise/admin_server.md#forwarding)），将模型调用等非必要请求完全掐死在内网，仅放行底层鉴权握手；
-3. **出站通信路径清晰固定且完全可审计**：维持席位鉴权仅需放行以下 5 条标准化路由，Admin Server 若检测到核心鉴权路由被阻断，会在启动时立即拦截报错并拒绝运行：
+**构建或运行工作流的任何内容都不会越过网络边界。** Griptape Nodes Desktop 捆绑了编辑器，因此无需通过浏览器从互联网拉取前端，并且它通过直接 WebSocket 连接到应用程序。工作流、资产和密钥都保存在本机的工作区中。结合本地模型运行器，工作流从开始到结束可以在没有任何数据包离开内网的情况下完整执行。
 
-| 必需出站路由 | 接口核心用途 |
-| :--- | :--- |
-| `/api/sessions/*` | 分配并管理允许客户端运行的并发在线会话。 |
-| `/api/session-renew` | 维持活动会话的心跳保活长连接。 |
-| `/api/session-release` | 客户端主动登出或关闭时安全释放席位，返还并发配额。 |
-| `/api/users` | 启动引导及周期心跳时向云端核验许可证持有者身份。 |
-| `/api/organizations` | 启动引导及周期心跳时核验该席位绑定的企业组织归属。 |
+**仅有一台主机出站，且允许传输的内容完全由您决定。** 每个应用程序都指向 Admin Server 而非 `cloud.griptape.ai`，让您只需维护一条防火墙规则，并在单一位置集中审计出站流量。Admin Server 还可以限制允许哪些 Cloud 路径通过，从而在允许许可证验证的同时将模型调用留在内网中。请参阅[转发规则 (forwarding rules)](enterprise/admin_server.md#forwarding)。它只负责转发而不做决策：它不校验许可证、不分配会话，也不缓存任何内容，每个应用程序自身的凭证都会原样穿透，交由 Griptape Cloud 接受或拒绝。
 
-!!! note "为什么保持轻量云端握手连接是企业的最优选择？"
+**必须出站的路由是一份固定且可审查的清单。** 许可证验证只需要以下路由，不需要任何其他路由。如果您的配置阻断了这些路由，Admin Server 将拒绝启动：
 
-    保持这条极简出站通信链路带来的收益远不止维持会话存活：它也是客户端实时动态拉取最新权限策略（Entitlements）的下发生命线。当企业管理员在管理看板中修改了某部门的可用模型或算子库黑名单时，**内网正在运行的工作站会在下一次心跳周期或新会话启动时无缝、即时生效新策略**，彻底告别传统的重新分发安装包或手动批量修改配置文件的繁重运维。
+| 路由                   | 必需原因                                           |
+| ---------------------- | -------------------------------------------------- |
+| `/api/sessions/*`      | 分配并管理允许应用程序运行的会话。                 |
+| `/api/session-renew`   | 保持该会话处于活动状态。                           |
+| `/api/session-release` | 正常结束会话并释放席位。                           |
+| `/api/users`           | 在启动时及每次心跳时识别许可证持有者。             |
+| `/api/organizations`   | 在启动时及每次心跳时解析所属组织。                 |
 
-    因此，“企业私有化部署”并不等同于“完全断网单机运行”。它的本质是**将你企业的数据资产、工程资产与业务算力 100% 物理封锁在内网**，而将轻量的身份凭证与安全策略通过受控单点中继保持动态同步。若因网络故障导致 Admin Server 无法连通云端，Admin Server 会主动返回错误并快速失败，绝不会基于过期的陈旧凭证盲目放行，从而杜绝任何席位冒用隐患。
+!!! note "为什么保持 Cloud 连接很有价值"
 
----
+    该连接的作用不仅仅是分配会话。它也是应用程序获取其许可证当前最新内容的通道，因此当管理员修改某个许可证所允许的权限时，正在运行的部署会在下一次会话中立即获得新权限，而无需等待重新签发密钥或重新部署软件。集中管理权限权益并使其立即生效，正是保持该路由畅通的实际收益。
 
-## 延伸阅读
+    这也意味着本地部署并不是完全断网模式。本地部署意味着您的机器、工作流和资产留在您的内网中；并不意味着 Griptape Nodes 在没有任何出站路由的情况下运行。会话由 Griptape Cloud 分配，因此 Admin Server 需要能够访问它。如果该路由不可用，Admin Server 会返回错误而不是使用过期的旧授权，应用程序也将无法启动新会话。
 
-- [客户端安装全量指南](installation.md) —— 手动安装 Desktop 或纯命令行应用服务
-- [系统配置完全手册](guides/configuration.md) —— 工作区重定向、存储后端与服务端口调优
-- [资产与多媒体输出规范](guides/assets.md) —— 深入理解生成文件的落盘路径与画布缩略图加载机制
-- [使用企业管理服务器激活](enterprise/using_the_admin_server.md) —— 终端设计师与工作站激活实战流程
-- [企业管理服务器配置指南 (Admin Server)](enterprise/admin_server.md) —— 中继反向代理的高可用与安全配置
-- [企业管理看板 (Admin Dashboard)](enterprise/admin_dashboard.md) —— 席位生成与 Cedar 访问控制模版配置
+## 相关页面 {: #related-pages }
+
+- [安装指南 (Installation)](installation.md)：介绍安装 Desktop 或手动安装应用程序。
+- [配置指南 (Configuration)](guides/configuration.md)：介绍工作区、存储后端和静态服务器设置。
+- [传输通道 (Transports)](guides/transports.md)：介绍将脚本和其他程序连接到应用程序。
+- [资产与输出 (Assets and Outputs)](guides/assets.md)：说明生成文件的保存位置以及编辑器如何预览它们。
+- [使用管理服务器 (Using the Admin Server)](enterprise/using_the_admin_server.md)：逐步介绍使用许可证密钥进行激活。
+- [管理服务器 (Admin Server)](enterprise/admin_server.md)：介绍部署和配置本地代理服务器。
+- [管理看板 (Admin Dashboard)](enterprise/admin_dashboard.md)：介绍签发许可证密钥和构建权限模板。

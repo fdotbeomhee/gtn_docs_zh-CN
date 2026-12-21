@@ -1,196 +1,248 @@
-# 面向 Hugging Face 算子节点的依赖配置指南
+# 使用 Hugging Face 的节点设置指南 (Setup for Nodes that use Hugging Face) {: #setup-for-nodes-that-use-hugging-face }
 
-## 账户准备与访问令牌签发 (Account and Token Creation)
+## 账户与令牌创建 (Account and Token Creation) {: #account-and-token-creation }
 
-本指南将带你一步步注册 Hugging Face 账号、生成个人访问令牌 (User Access Token)，并拉取安装 Griptape Nodes 所需的本地 AI 权重模型。
+本指南将引导您完成注册 Hugging Face 账户、创建访问令牌 (Access Token) 以及安装 Griptape Nodes 所需模型的全过程。
 
-!!! info "已有账号提示"
+!!! info
 
-    若你已经注册过 Hugging Face 账号，可直接跳过注册，前往 [第 2 步：签发访问令牌](#2-access-token)。
+    如果您已经拥有账户，请直接跳至[步骤 2](#2-create-an-access-token)
 
-### 1. 注册 Hugging Face 账户
+### 1. 在 Hugging Face 上创建新账户 {: #1-create-a-new-account-on-hugging-face }
 
-1. 访问官网 [https://huggingface.co/](https://huggingface.co/)；
-2. 点击右上角的 **Sign Up** 注册按钮；
-3. 按照页面引导完成人机安全验证与邮箱确认。
-
-<p align="center">
-    <img src="../assets/huggingface_00_MainPage.png" alt="Hugging Face 官网主页" width="500"/>
-</p>
+1. 访问 [https://huggingface.co/](https://huggingface.co/)
+1. 点击右上角的 **Sign Up**
+1. 完成人机验证步骤
 
 <p align="center">
-    <img src="../assets/huggingface_01_signup.png" alt="Hugging Face 注册页面" width="300"/>
-</p>
+    <img src="../assets/huggingface_00_MainPage.png" alt="HF Site" width="500"/>
+  </p>
 
-### 2. 签发访问令牌 (Create an Access Token) {: #2-access-token }
+<p align="center">
+    <img src="../assets/huggingface_01_signup.png" alt="Signup" width="300"/>
+  </p>
 
-1. 登录成功后，点击右上角的个人头像图标；
-2. 在下拉菜单中选择 **Settings**（或直接访问 [个人设置中心](https://huggingface.co/settings/profile/)）；
+### 2. 创建访问令牌 (Create an Access Token) {: #2-create-an-access-token }
+
+1. 进入您的账户设置
+
+1. 登录您的 Hugging Face 账户
+
+1. 点击右上角的个人头像图标
+
+1. 从下拉菜单中选择 **Settings**（或直接访问 [Settings](https://huggingface.co/settings/profile/)）
 
     <p align="center">
-    <img src="../assets/huggingface_02_Settings.png" alt="Settings 菜单" width="500"/>
+    <img src="../assets/huggingface_02_Settings.png" alt="Settings" width="500"/>
     </p>
 
-!!! warning "强制要求邮箱已验证"
+!!! warning "需要验证电子邮箱"
 
-    若在创建 Token 时提示无权限或操作失败，请首先检查注册邮箱是否已完成官方确认邮件验证。必须完成验证后方可签发令牌。
+    如果您在创建令牌期间遇到问题，请确保您已验证电子邮箱地址。请先完成邮箱验证流程，然后再继续。
 
-3. 在左侧设置导航中定位并点击 **Access Tokens**；
-
-<p align="center">
-  <img src="../assets/huggingface_03_AccessTokens.png" alt="Access Tokens 导航" width="500"/>
-</p>
-
-4. 点击右上角的 **Create new token** 按钮；
-5. 令牌权限类型选择 **Read**（只读权限即可满足下载拉取模型的需求）；
+1. 在设置菜单中导航至 **Access Tokens**
 
 <p align="center">
-  <img src="../assets/huggingface_04_TokenRead.png" alt="选择 Read 权限" width="500"/>
+  <img src="../assets/huggingface_03_AccessTokens.png" alt="Access Tokens" width="500"/>
 </p>
 
-6. 为令牌赋予一个易于识别的名称（如：`GriptapeNodes`）；
-7. 点击 **Create Token**。此时屏幕会弹出包含完整令牌字符串的浮窗——**请务必当场复制并妥善保存，因为这是系统唯一一次向你完整展示明文的机会**；
+1. 点击右上区域的 **Create new token**
+
+1. 选择 **Read** 作为所需的访问令牌类型
 
 <p align="center">
-  <img src="../assets/huggingface_05_SaveToken.png" alt="复制并保存 Token" width="400"/>
+  <img src="../assets/huggingface_04_TokenRead.png" alt="Token Read" width="500"/>
 </p>
 
-8. 复制并安全妥善保存该 Token；
-9. 点击 **Done** 关闭弹窗。
+1. 为您的令牌指定一个描述性名称（例如 GriptapeNodes）
+1. 点击 **Create Token**。这会弹出一个显示新令牌的窗口。请仔细阅读并理解其中的提示信息；这是您唯一一次能够查看或复制此密钥的机会。
 
-!!! danger "安全合规警示"
+<p align="center">
+  <img src="../assets/huggingface_05_SaveToken.png" alt="Save Token" width="400"/>
+</p>
 
-    强烈建议将该 Token 存放在专业的密码管理器（如 1Password、Bitwarden）或加密笔记中。该访问令牌代表你个人在 Hugging Face 社区的模型拉取权限，**切勿将令牌明文硬编码提交至公共 GitHub 仓库、截图录屏或通过即时通讯软件发送给他人**。请像保管银行卡密码一样严肃对待它。
+1. 复制并安全地保存您的令牌
+1. 点击 **Done** 关闭令牌窗口。
 
----
+!!! danger "安全提示"
 
-## 安装依赖环境与拉取权重模型 (Install Required Files)
+    建议将此令牌保存在密码管理器或加密备忘录应用中，以便日后查找并确保其安全。
 
-拥有访问令牌后，你便可安装官方的 Hugging Face CLI 命令行工具，通过终端极速拉取模型。
+    您的访问令牌是向 Hugging Face 服务发起请求时的个人身份凭证。切勿与任何人分享，并注意避免在屏幕截图、视频录制或屏幕共享期间将其暴露出来。
 
-### 1. 安装 Hugging Face CLI 命令行客户端
+    请像对待信用卡号一样妥善保管它。
 
-打开系统终端（PowerShell 或 Bash）并执行：
+## 安装所需文件 (Install Required Files) {: #install-required-files }
+
+获得与账户关联的令牌后，您就可以安装 Hugging Face CLI（命令行界面），以便从命令行与 Hugging Face 交互。
+
+### 1. 安装 Hugging Face CLI {: #1-install-the-hugging-face-cli }
+
+打开终端并运行：
 
 ```bash
 pip install -U "huggingface_hub[cli]"
 ```
 
-更多高级用法请参阅 [Hugging Face CLI 官方开发文档](https://huggingface.co/docs/huggingface_hub/main/en/guides/cli)。
+欲了解更多信息，请访问[官方 CLI 文档](https://huggingface.co/docs/huggingface_hub/main/en/guides/cli)。
 
-### 2. 通过 Token 登录终端授权
+### 2. 使用您的令牌登录 {: #2-login-with-your-token }
 
-在终端中执行鉴权指令：
+在终端中，使用您刚才创建的访问令牌进行身份验证：
 
 ```bash
 huggingface-cli login
 ```
 
-在交互式提示中粘贴你刚刚创建的 Access Token 并回车确认（当询问是否将 Token 附加至 Git 凭据时可选择 `Y`）。
+系统会提示您输入令牌。
 
-### 3. 按需拉取对应的 AI 模型
+### 3. 按需安装模型 (Install Models as Required) {: #3-install-models-as-required }
 
-各个 Hugging Face 相关算子节点分别绑定了特定的底模。部分算子专为单一模型打造，部分则兼容多种架构：
+每个 Hugging Face 节点都设计为与特定模型配合使用。有些节点仅支持单一模型，而另一些节点则兼容多个模型选项。下表列出了各个节点可使用的模型：
 
-| 算子节点名称 | 兼容的官方底模 |
-| :--- | :--- |
-| **SPAN Upscale** | `4x-ClearRealityV1.pth` |
-| **Flux** | `FLUX.1-dev`, `FLUX.1-schnell` |
-| **Flux Post Upscale** | `FLUX.1-dev`, `FLUX.1-schnell` |
+| 节点              | 兼容模型                   |
+| ----------------- | -------------------------- |
+| SPAN Upscale      | 4x-ClearRealityV1.pth      |
+| Flux              | FLUX.1-dev, FLUX.1-schnell |
+| Flux Post Upscale | FLUX.1-dev, FLUX.1-schnell |
 
----
+## 模型安装注意事项 (Model Installation Considerations) {: #model-installation-considerations }
 
-## 模型下载策略权衡考量 (Model Installation Considerations)
+您有两种模型安装方案可供选择，具体取决于您的工作流需求、可用磁盘空间以及互联网连接速度。
 
-模型安装主要有两种策略，具体取决于你的创作需求、磁盘剩余空间与带宽网速：
+1. **按需选择性安装 (Selective Installation)**：仅安装您计划使用的节点所需的特定模型。
 
-1. **按需精准安装 (Selective Installation)**：仅下载当前工作流实际需要的单一模型。
-    - **优点**：节省初次拉取等待时间与固态硬盘空间；
-    - **缺点**：若后续工作流引用新算子，需要再次暂停下载。
-2. **全量一次性安装 (Complete Installation)**：将所有常用模型全部预先下载至本地。
-    - **优点**：开箱即用，所有画布算子均可瞬间秒级加载运行；
-    - **缺点**：初次准备阶段耗时较长，对磁盘容量门槛较高。
+    - **优点**：减少下载时间和磁盘空间占用。
+    - **缺点**：在安装其他模型之前，可用功能有限。
 
-!!! note "下载耗时提醒"
+1. **完整安装 (Complete Installation)**：下载所有可用模型。
 
-    这些主流扩散与高清模型文件体积普遍较大（单体权重通常在 5GB~25GB 不等）。根据你的网络物理带宽，下载全量模型可能需要耗费 30 分钟到数小时不等。在后台拉取模型的同时，你可以继续完成下方的 Griptape Nodes 设置步骤。
+    - **优点**：无需额外下载即可完整使用所有节点功能。
+    - **缺点**：初始下载时间较长，且占用更多磁盘空间。
 
-!!! info "缓存落盘路径查询"
+!!! note "下载耗时"
 
-    模型会被统一下载至 Hugging Face Hub 的全局系统缓存区。若需确认具体物理路径，可在终端执行：
+    这些模型文件体积较大，根据您的互联网连接速度，全部下载完成可能需要 30 分钟到数小时不等。在下载进行期间，您可以继续执行最后一步配置。
 
-    ```bash
+!!! info "下载位置"
+
+    模型将下载到您的 Hugging Face Hub 缓存目录中。若要查看该目录的位置，可以使用 `huggingface-cli` 并查找 `HF_HUB_CACHE`。
+
+    在终端中运行以下命令将输出包含多个条目的列表：
+
+    ```
     huggingface-cli env
     ```
 
-    在输出的诊断信息中找到以 `- HF_HUB_CACHE:` 开头的行，例如：
+    查找以 `- HF_HUB_CACHE:` 开头的条目：
 
-    ```text
-    - HF_HUB_CACHE: C:\Users\Username\.cache\huggingface\hub
+    ```
+    - HF_HUB_CACHE: /Users/jason/.cache/huggingface/hub
     ```
 
-#### 拉取 SPAN Upscale 4x 高清放大模型
+#### 适用于 SPAN Upscale {: #for-span-upscale }
 
 ```bash
 huggingface-cli download skbhadra/ClearRealityV1 4x-ClearRealityV1.pth
 ```
 
-#### 拉取 FLUX.1-schnell 极速扩散模型
+#### 适用于 Flux 和 Flux Post Upscale {: #for-flux-and-flux-post-upscale }
 
 ```bash
 huggingface-cli download black-forest-labs/FLUX.1-schnell
 ```
 
-#### 拉取 FLUX.1-dev 电影级画质扩散模型
+#### 适用于 FLUX.1-dev {: #for-flux1-dev }
 
 ```bash
 huggingface-cli download black-forest-labs/FLUX.1-dev
 ```
 
-!!! warning "受限模型 (Gated Repo) 权限申请"
+!!! warning "下载错误"
 
-    在尝试拉取某些开源模型（如 FLUX.1 系列）时，终端可能会弹出如下权限拒绝报错：
+    在下载期间，您可能会遇到以如下内容开头的错误：
 
-    ```text
+    ```
     Cannot access gated repo for url https://huggingface.co...
     ```
 
-    报错信息的末尾会贴心地附带一个官方权限申请网页链接。请遵循指引：
+    此类错误信息的末尾会包含一个链接，指导您如何申请访问权限。
 
-    访问对应的主页（例如 [https://huggingface.co/black-forest-labs/FLUX.1-schnell](https://huggingface.co/black-forest-labs/FLUX.1-schnell)），在页面中阅读使用协议并点击申请同意。一旦通过授权，网页会显示已获得授权，此时重新在终端执行下载命令即可畅通拉取。
+    请按照那些说明操作：
+
+    访问 [https://huggingface.co/black-forest-labs/FLUX.1-schnell](https://huggingface.co/black-forest-labs/FLUX.1-schnell) 申请访问权限。申请成功后，您应该会看到一条已授予访问权限的提示消息，随后即可重新尝试下载。
 
     <p align="center">
-      <img src="../assets/huggingface_06_gated_model.png" alt="Gated 受限模型许可确认" width="350"/>
+      <img src="../assets/huggingface_06_gated_model.png" alt="Gated model" width="350"/>
     </p>
 
----
-
-## 将 Hugging Face Token 登记至 Griptape Nodes 全局配置中
+## 将令牌添加到 Griptape Nodes 设置中 (Add Your Token to Griptape Nodes settings) {: #add-your-token-to-griptape-nodes-settings }
 
 !!! info "概览"
 
-    完成账号准备与模型拉取后，需将访问 Token 登记进 Griptape Nodes，以便引擎具备合法的鉴权通道。
+    设置好 Hugging Face 账户并安装了所需的模型后，您需要配置 Griptape Nodes 以使用您的令牌。此过程非常简单。
 
-### 1. 打开 Griptape Nodes 设置菜单
+### 1. 打开 Griptape Nodes 设置菜单 {: #1-open-the-griptape-nodes-settings-menu }
 
-1. 启动并进入 Griptape Nodes 编辑器；
-2. 在顶部主菜单栏中点击 **Settings** 打开配置窗口。
-
-<p align="center">
-  <img src="../assets/huggingface_07_GN_Settings.png" alt="Settings 菜单" width="500"/>
-</p>
-
-### 2. 在 API Keys & Secrets 中登记 Token
-
-1. 在左侧配置树状分类中，找到并展开 **API Keys and Secrets**；
-2. 向下滚动定位至 **`HUGGINGFACE_HUB_ACCESS_TOKEN`** 字段；
-3. 将前面生成的 Access Token 字符串粘贴至该输入框；
-4. 直接关闭配置编辑器窗口——配置将全自动持久化落盘并即刻生效。
+1. 启动 Griptape Nodes
+1. 在顶部菜单栏中找到 **Settings** 菜单（位于 File 和 Edit 右侧）
+1. 点击 **Settings** 打开配置选项
 
 <p align="center">
-  <img src="../assets/huggingface_08_GN_HFToken.png" alt="在配置编辑器中登记 Hugging Face Token" width="500"/>
+  <img src="../assets/huggingface_07_GN_Settings.png" alt="Settings Menu" width="500"/>
 </p>
 
-!!! success "配置全部就绪"
+### 2. 在 API Keys & Secrets 中添加您的 Hugging Face 令牌 {: #2-add-your-hugging-face-token-in-api-keys-secrets }
 
-    完成上述配置后，画布中所有基于 Hugging Face 生态的扩散生成与超分辨率放大算子即可完全无阻碍正常运行！
+1. 在配置编辑器 (Configuration Editor) 中，选择 **API Keys & Secrets**
+1. 找到 **HF_TOKEN** 密钥项
+1. 将您此前创建的令牌粘贴为其值，然后点击输入框外部区域
+1. 等待出现“Secret saved successfully”提示消息后，再关闭配置编辑器
+
+!!! success "设置完成"
+
+    完成以上步骤后，即可在 Griptape Nodes 中正常使用 Hugging Face 节点！
+
+## 控制模型下载 (Controlling Model Downloads) {: #controlling-model-downloads }
+
+如果您为团队管理 Griptape Nodes，您可能希望自行决定哪些模型可用，而不是让引擎和模型节点库直接从 Hugging Face 下载。Griptape Nodes 使用 Hugging Face 官方的 `huggingface_hub` 包来下载和查找模型，并且不会修改其任何默认设置，因此标准的 Hugging Face 环境变量可以直接控制它。Hugging Face 在[环境变量 (Environment variables)](https://huggingface.co/docs/huggingface_hub/package_reference/environment_variables) 中记录了这些变量。本节介绍设置这些变量后 Griptape Nodes 的具体行为。
+
+### 在何处设置变量 (Where to set the variables) {: #where-to-set-the-variables }
+
+在以下任意位置设置这些变量，然后重启 Griptape Nodes：
+
+- 启动 Griptape Nodes 的外部环境，例如您的 shell 配置文件、服务定义或容器环境。在此处设置的值具有最高优先级。
+- 编辑器中的 **Settings** > **API Keys & Secrets**。添加变量名称（例如 `HF_HUB_CACHE`）及其对应的值。
+- Griptape Nodes 配置目录中的 `.env` 文件（通常位于 `~/.config/griptape_nodes/.env`）。**API Keys & Secrets** 会将内容保存到此文件中。请参阅[引擎配置 (Configuration)](../configuration.md)。
+
+与保存后立即生效的 API 密钥不同，Hugging Face 变量只有在重启后才会生效。请完全退出 Griptape Nodes（包括从系统托盘退出），然后重新打开它。在完成重启之前，新下载可能会落入新缓存目录，而 **Model Management** 却仍在列出旧缓存目录的内容。
+
+引擎、其 Worker 进程以及模型下载进程都会使用相同的变量值。
+
+### 阻止模型下载 (Block downloads) {: #block-downloads }
+
+设置 [`HF_HUB_OFFLINE=1`](https://huggingface.co/docs/huggingface_hub/package_reference/environment_variables#hfhuboffline) 可以停止向 Hugging Face 发起的所有网络请求。已经在缓存中的模型可以继续正常工作。开启离线模式后：
+
+- 从 **Model Management** 下载未缓存的模型会失败，并提示“Cannot find an appropriate cached snapshot folder for the specified revision on the local disk and outgoing traffic has been disabled.”（无法在本地磁盘上找到指定版本的适当缓存快照文件夹，且外发流量已被禁用）。下载已经缓存的模型则无需联网即可直接成功。这也同样适用于配置中 `models_to_download` 列出的模型（引擎会在启动时尝试下载它们）。
+- 在 **Model Management** 中搜索会失败，因为搜索功能始终需要向 Hugging Face 查询。
+- 节点上的模型下拉菜单会列出缓存中的模型。节点支持但尚未缓存的模型会显示为“Not downloaded”（未下载）且无法运行。
+- 大多数模型节点仅从缓存加载，但少数节点在运行时会从 Hugging Face 获取额外文件。离线模式同样会阻止这些请求，因此请确保此类节点所需的每一个文件都已提前放入缓存中。
+
+### 使用共享或受管缓存 (Use a shared or managed cache) {: #use-a-shared-or-managed-cache }
+
+设置 [`HF_HOME`](https://huggingface.co/docs/huggingface_hub/package_reference/environment_variables#hfhome) 或 [`HF_HUB_CACHE`](https://huggingface.co/docs/huggingface_hub/package_reference/environment_variables#hfhubcache) 可将 Griptape Nodes 指向由您控制的缓存位置（例如网络共享目录）。**Model Management** 会列出和删除该缓存中的模型，节点上的模型下拉菜单也会从该缓存读取。Hugging Face 在[管理缓存 (Manage the cache)](https://huggingface.co/docs/huggingface_hub/guides/manage-cache) 中详细说明了缓存目录结构。
+
+### 预先下载模型 (Pre-download models) {: #pre-download-models }
+
+可以使用 `hf download` 提前填充缓存，具体用法详见[从 Hub 下载文件 (Download files from the Hub)](https://huggingface.co/docs/huggingface_hub/guides/download) 和 [CLI 指南](https://huggingface.co/docs/huggingface_hub/guides/cli)。请注意：
+
+- 运行下载命令时请使用与 Griptape Nodes 相同的 `HF_HOME` 或 `HF_HUB_CACHE`，否则模型会被下载到另一个缓存目录中。
+- 请下载整个模型仓库。节点仅加载缓存中已有的文件，因此如果下载时仅筛选了部分文件，可能会导致模型虽然显示在下拉菜单中，但实际加载时却失败。
+
+### 使用内部镜像源 (Use an internal mirror) {: #use-an-internal-mirror }
+
+`huggingface_hub` 还会读取 `HF_ENDPOINT`，即它执行下载和搜索所访问的服务器地址。将其设置为 Hugging Face Hub 的内部镜像地址，即可从您自己的服务器分发模型。
+
+### 使用本地模型文件 (Use local model files) {: #use-local-model-files }
+
+Modular Diffusion 节点库的 **Load Pipeline Component** 节点支持从单个检查点 (checkpoint) 文件或本地 diffusers 格式文件夹加载组件，因此您也可以直接使用完全不在 Hugging Face 缓存中的本地模型文件。

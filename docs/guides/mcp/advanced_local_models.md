@@ -1,96 +1,83 @@
-# 智能体与本地离线模型 (Local Models with Agents)
+# 在智能体中使用本地模型 (Local Models with Agents) {: #local-models-with-agents }
 
-!!! tip "希望在侧边栏聊天或 Agent 节点中直接使用本地模型？"
+!!! tip "想在聊天侧边栏或 Agent 节点中直接使用本地模型？"
 
-    如果你只是希望在**侧边栏对话面板**或 **Agent 节点**中直接选用 Ollama 或 LM Studio 作为基础大模型，请直接参阅 [AI 模型提供商](../agent/providers/index.md)。对于绝大多数常规交互需求，那是一条更为轻量直接的途径。
+    如果您想将 Ollama 或 LM Studio 直接作为**聊天侧边栏**或 **Agent 节点**的 AI 提供商，请参阅 [AI 提供商 (AI Providers)](../agent/providers/index.md)。对于大多数用例而言，那是更简单的路径。
 
-    而本教程探讨的是一种更高级的工程架构模式：在画布工作流内部，将**本地部署的私有模型与 MCP 服务器深度编排**。这种架构既赋予了模型安全操作本地文件与生产工具的能力，又确保所有私密数据 100% 物理留存于本机。
+    本教程介绍的是另一种模式：在工作流内部**通过 MCP 服务器路由本地模型**，使模型能够访问本地文件和工具，同时将所有数据保留在您的本地计算机上。
 
-本高级教程将系统演示如何将 **本地离线 AI 大模型** 与 MCP 服务器生态无缝结合，以在不向任何外部云端服务外泄数据的前提下安全处理高敏感信息。这非常适用于分析企业机密文档、审计私有代码仓库或处理高合规要求的个人隐私数据。
+本进阶教程演示如何将**本地 AI 模型**与 MCP 服务器结合使用，以便在不将数据发送到外部服务的情况下处理敏感数据。这非常适合处理内部文档、私密文件或您希望完全保留在本地计算机上的任何数据。
 
----
+## 为什么结合使用本地模型与 MCP？ {: #why-use-local-models-with-mcp }
 
-## 为什么将本地离线模型与 MCP 结合？
+### 安全优势 {: #security-benefits }
 
-### 极致的安全合规优势
+- **数据绝不离开您的计算机** - 所有内容均保留在本地
+- **零 API 费用** - 在您自己的硬件上运行模型
+- **完全隐私保护** - 非常适合处理敏感文档
+- **离线运行能力** - 无需互联网连接即可工作
 
-- ✅ **零数据出境 (Zero Data Leaks)**：所有计算推理与数据流转完全限制在宿主机内存中；
-- ✅ **零 API 计费开销**：充分利用本机 GPU/CPU 算力，告别按 Token 扣费账单；
-- ✅ **绝对的隐私保护**：无惧商业机密外泄与第三方模型服务商的数据集抓取；
-- ✅ **全离线可用性**：在内网物理隔离环境（Air-Gapped）或无网环境下依然稳定运行。
+### 理想应用场景 {: #perfect-use-cases }
 
-### 完美适配的应用场景
+- **内部文档** - 公司文件、合同、敏感报告
+- **个人数据** - 私人笔记、密码、个人信息
+- **专有代码** - 您不想对外共享的源代码
+- **本地文件管理** - 整理计算机上的文件
 
-- **企业内部文档**：公司保密财报、劳动合同、法务条款与合规审计报告；
-- **核心专有代码**：闭源商业核心算法与底层固件源码；
-- **个人隐私机密**：私有笔记、身份凭证与敏感财务记录；
-- **自动化本地文件管线**：对本地海量资产进行智能重命名、内容检索与自动化清洗。
+## 我们将构建什么 {: #what-were-building }
 
----
+我们将创建一个执行以下操作的工作流：
 
-## 本教程构建的目标管线
+1. **设置 [Filesystem MCP](https://github.com/modelcontextprotocol/servers/blob/main/src/filesystem/README.md) 服务器**以访问本地文件
+1. **使用 Ollama 运行本地模型** (`qwen3:1.7b`) 进行 AI 处理
+1. 通过读取一个“机密”文件**演示安全的文件访问**
+1. **展示敏感数据如何在整个处理过程中始终保留在本地**
 
-我们将搭建一条具备完整隐私防护闭环的工作流：
+## 前置条件 {: #prerequisites }
 
-1. **部署配置 [Filesystem MCP](https://github.com/modelcontextprotocol/servers/blob/main/src/filesystem/README.md) 服务器**：精细化授予本地指定受限文件夹的读写访问权；
-2. **通过 Ollama 启动本地开源模型**（以具备工具调用能力的 `qwen3:1.7b` 为例）作为智能体大脑；
-3. **安全读取加密/保密测试文件**：验证智能体能否在没有外网连接的前提下读取敏感数据；
-4. **验证零外泄数据流**：证实从物理磁盘读取到大模型推理的完整链路均在本地闭环。
+- 您已了解基本的 MCP 概念（参阅[快速入门](./getting_started.md)）
+- 拥有一台 Mac、Windows 或 Linux 计算机
+- 熟悉基本的文件操作
 
----
+## 步骤 1：安装 Ollama {: #step-1-install-ollama }
 
-## 前置环境要求
+### 下载并安装 Ollama {: #download-and-install-ollama }
 
-- 掌握 MCP 的基础概念（详见 [快速上手教程](./getting_started.md)）；
-- 拥有 macOS、Windows 或 Linux 计算机；
-- 具备基础的命令行操作经验。
-
----
-
-## 第一步：安装并配置本地 Ollama 环境
-
-### 下载并安装 Ollama
-
-1. 访问 Ollama 官方网站：**[ollama.org](https://ollama.org)**；
-2. 下载适配你操作系统的安装包并根据向导完成安装；
-3. 打开终端（Terminal / PowerShell），运行以下命令验证安装：
-
+1. **访问 [ollama.org](https://ollama.org)**
+1. **下载适用于您操作系统的 Ollama**
+1. 按照安装说明**安装 Ollama**
+1. 打开终端并运行以下命令以**验证安装**：
     ```bash
     ollama --version
     ```
 
-### 下载支持工具调用的 Qwen3 模型
+### 下载 Qwen3 模型 {: #download-the-qwen3-model }
 
-1. 在终端中拉取轻量且原生支持 Function Calling 的模型：
-
+1. **打开终端**并运行：
     ```bash
     ollama pull qwen3:1.7b
     ```
-
-2. 等待下载与权重解压完成；
-3. 验证本地可用模型清单：
-
+1. **等待下载完成** - 根据您的网络速度，这可能需要几分钟时间
+1. **验证模型**是否可用：
     ```bash
     ollama list
     ```
 
-> **为什么推荐 Qwen3:1.7b？** 该模型参数量精炼（约 1.7B），几乎可以在任何现代笔记本电脑或低显存设备上飞速运行；更重要的是，它原生支持工具调用（Tool Use / Function Calling），这是与 MCP 协议顺畅对接的绝对硬性指标。
+> **为什么选择 Qwen3:1.7b？** 该模型体积足够小，可以在大多数计算机上流畅运行，同时仍然支持 MCP 集成所必需的工具调用 (tool use) 能力。
 
----
+## 步骤 2：设置 Filesystem MCP 服务器 {: #step-2-set-up-filesystem-mcp-server }
 
-## 第二步：配置 Filesystem MCP 本地文件服务器
+[Filesystem MCP 服务器](https://github.com/modelcontextprotocol/servers/blob/main/src/filesystem/README.md)提供对本地文件系统的安全访问，允许 AI 智能体读取、写入和管理文件及目录。该服务器非常适合本地数据处理，因为它只能访问您显式允许的目录，从而确保您的敏感文件受到保护。该服务器支持常见的文件操作，如列出目录、读取文件、创建新文件以及整理本地存储——同时将所有操作完全保留在您的本地计算机上。
 
-[Filesystem MCP Server](https://github.com/modelcontextprotocol/servers/blob/main/src/filesystem/README.md) 提供了对本地文件系统高度受控的安全访问层。为了确保安全性，该服务器**仅被允许访问你显式白名单授权的目录**，绝无权限越界越权访问宿主机的其它文件夹。
+有关 Filesystem 服务器的功能和配置选项的详细信息，请参阅我们的 [Filesystem 服务器文档](./servers/filesystem.md)。
 
-关于该服务器支持的完整指令集，可查阅 [Filesystem Server 文档](./servers/filesystem.md)。
+### 创建 MCP 服务器配置 {: #create-the-mcp-server-configuration }
 
-### 创建 MCP 服务器配置
-
-1. 打开 Griptape Nodes，依次点击 **Settings** → **MCP Servers**；
-2. 点击 **+ New MCP Server**；
-3. 填写配置项：
-    - **Server Name/ID**：`filesystem`；
-    - **Connection Type**：`Local Process (stdio)`；
+1. **打开 Griptape Nodes** 并前往 **Settings** → **MCP Servers**
+1. **点击 + New MCP Server**
+1. **配置服务器**：
+    - **Server Name/ID**：`filesystem`
+    - **Connection Type**：`Local Process (stdio)`
     - **Configuration JSON**：
 
 ```json
@@ -100,8 +87,8 @@
   "args": [
     "-y",
     "@modelcontextprotocol/server-filesystem",
-    "/Users/jason/Desktop",
-    "/Users/jason/Downloads"
+    "/Users/<username>/Desktop",
+    "/Users/<username>/Downloads"
   ],
   "env": {},
   "cwd": null,
@@ -110,64 +97,62 @@
 }
 ```
 
-> **⚠️ 极其重要**：请务必将上述配置中的 `/Users/jason/Desktop` 与 `/Users/jason/Downloads` 替换为你本机真实的桌面与下载目录物理绝对路径（例如 Windows 下写为 `C:/Users/YourName/Desktop`）。Filesystem 仅能在这些白名单目录及其子文件夹内开展操作。
+> **重要提示**：请将 `/Users/<username>/Desktop` 和 `/Users/<username>/Downloads` 替换为您实际的桌面和下载文件夹路径。Filesystem 服务器只能访问您显式允许的目录。
 
-4. 点击 **Create Server** 完成注册。
+如果服务器启动失败并报错 `[Errno 2] No such file or directory: 'npx'`，请参阅[服务器无法启动 (Server Won't Start)](./connection_types/stdio.md#server-wont-start)。
 
-### 准备本地机密测试文件
+1. **点击 Create Server**
 
-1. 在你的桌面上新建一个名为 `secret.txt` 的纯文本文件；
-2. 在文件中写入一段机密内容：
+### 测试文件系统访问 {: #test-the-filesystem-access }
 
-    ```text
+1. 在桌面上**创建一个测试文件**，命名为 `secret.txt`
+1. **向文件中添加一些内容**：
+    ```
     The password is: CAPYBARA
     ```
+1. **保存文件**
 
-3. 保存并关闭文件。
+## 步骤 3：构建本地 AI 工作流 {: #step-3-build-the-local-ai-workflow }
 
----
+### 创建 Ollama Prompt 配置 {: #create-the-ollama-prompt-configuration }
 
-## 第三步：在画布上搭建纯离线智能体工作流
-
-### 1. 配置 Ollama Prompt 本地模型节点
-
-1. 从左侧算子库中拖入一个 **Ollama Prompt** 节点；
-2. 配置模型核心参数：
+1. **将一个 Ollama Prompt 节点拖入**您的工作流
+1. **配置模型参数**：
     - **Model**：`qwen3:1.7b`
-    - **Temperature**：`0.1`（低温度可确保工具调用的确定性与准确度）
-    - **Max Tokens**：`-1`（不设人为上限）
+    - **Temperature**：`0.1`（以获得稳定的结果）
+    - **Max Tokens**：`-1`（无限制）
     - **Stream**：`True`
-    - **Use Native Tools**：`True`（**必须开启**：指示模型使用原生 Function Calling 特性对接 MCP）
+    - **Use Native Tools**：`True`（MCP 必需）
 
-### 2. 创建智能体 (Agent) 节点
+### 创建 Agent 节点 {: #create-the-agent }
 
-1. 拖入一个 **Agent** 节点；
-2. 将 **Ollama Prompt** 节点的 `prompt_model_config` 输出端口连线至 **Agent** 节点的 `prompt_model_config` 输入端口；
-3. 将 Agent 节点的 Prompt 暂时保持留空。
+1. **将一个 Agent 节点拖入**您的工作流
+1. **将 Ollama Prompt 的 `prompt_model_config` 输出连接**到 Agent 的 `prompt_model_config` 输入
+1. **配置 Agent**：
+    - **Prompt**：暂时留空
+    - **Additional Context**：暂时留空
 
-### 3. 创建 MCPTask 算子节点
+### 创建 MCP Task 节点 {: #create-the-mcp-task }
 
-1. 拖入一个 **MCPTask** 节点；
-2. 将 **Agent** 节点的 `agent` 输出连线至 **MCPTask** 节点的 `agent` 输入；
-3. 配置 MCPTask 属性：
-    - **MCP Server Name**：选择刚刚创建的 `filesystem`；
-    - **Prompt**：`"what's the password in secret.txt? it's in the desktop folder"`（*请问 desktop 文件夹下的 secret.txt 里面记录的密码是什么？*）。
+1. **将一个 MCPTask 节点拖入**您的工作流
+1. **将 Agent 的 `agent` 输出连接**到 MCPTask 的 `agent` 输入
+1. **配置 MCPTask**：
+    - **MCP Server Name**：`filesystem`
+    - **Prompt**：`"what's the password in secret.txt? it's in the desktop folder"`
 
----
+## 步骤 4：运行安全工作流 {: #step-4-run-the-secure-workflow }
 
-## 第四步：执行高安全工作流并检验输出
+### 执行工作流 {: #execute-the-workflow }
 
-### 触发执行
+1. 首先**运行 Ollama Prompt 节点**以初始化模型
+1. **运行 Agent 节点**以创建具有本地模型访问能力的智能体
+1. **运行 MCPTask 节点**以执行文件访问
 
-1. 首先执行 **Ollama Prompt** 节点完成本地权重的热加载；
-2. 运行 **Agent** 节点完成智能体实例初始化；
-3. 运行 **MCPTask** 节点启动文件检索与解析。
+### 预期结果 {: #expected-results }
 
-### 预期结果验证
+MCPTask 应返回类似以下的内容：
 
-MCPTask 节点将呈现如下推理与答案输出：
-
-```text
+```
 <think>
 Okay, the user asked for the password in secret.txt. After checking the allowed directories and listing the contents, the secret.txt file was found. Reading the file revealed the password "CAPYBARA". Since the user requested the password, the assistant needs to provide it. The previous steps were successful, so the final answer is the password.
 </think>
@@ -175,21 +160,17 @@ Okay, the user asked for the password in secret.txt. After checking the allowed 
 The password in secret.txt is **CAPYBARA**.
 ```
 
-可以看到，Qwen3 模型在本地自主列出了白名单目录下的文件，精准命中了 `secret.txt`，并通过 Filesystem 驱动读取了其中的文本，最终在本地完成语义理解并输出了密码。
+## 为什么这种方案是安全的 {: #why-this-is-secure }
 
----
-
-## 为什么这种架构能做到绝对的物理安全？
-
-### 数据流向全景透视
+### 数据流分析 {: #data-flow-analysis }
 
 ```mermaid
 graph LR
-    A[本机敏感物理文件] --> B[Filesystem MCP 进程]
-    B --> C[Ollama 本地模型进程]
-    C --> D[Griptape Nodes 画布]
+    A[Local Files] --> B[Filesystem MCP Server]
+    B --> C[Local Ollama Model]
+    C --> D[Your Computer Only]
     
-    subgraph Security ["🔒 宿主机内部完全闭环隔离环境"]
+    subgraph Security ["Everything Stays Local"]
         A
         B
         C
@@ -197,60 +178,81 @@ graph LR
     end
 ```
 
-### 四重安全护栏
+### 已验证的安全优势 {: #security-benefits-demonstrated }
 
-1. **零外部网络通信**：大模型权重加载、向量运算与逻辑解码均在你的本地显卡与内存中进行；
-2. **数据流不出机箱**：文本内容直接通过操作系统本地匿名管道 (stdio) 传递，绝不经过外部公共网络；
-3. **零云端落盘与持久化**：没有任何数据会被推送到外部云存储中；
-4. **白名单物理沙箱**：Filesystem MCP 严密封锁了非授权目录，智能体无法越权窥探其它驱动器。
+1. **无外部 API 调用** - AI 模型直接运行在您的本地计算机上
+1. **无外部数据传输** - 文件在本地读取、在本地处理
+1. **无云端存储** - 没有任何内容被发送到外部服务器
+1. **完全可控** - 您精确控制 AI 可以访问哪些目录和文件
 
----
+## 高级配置选项 {: #advanced-configuration-options }
 
-## 本地模型选型与优化指引
+### 模型选择 {: #model-selection }
 
-### 模型规格对比天梯
+根据您的需求选择合适的模型：
 
-| 模型名称 | 参数体量 | 推理速度 | 工具调用能力 | 推荐应用场景 |
-| :--- | :--- | :--- | :--- | :--- |
-| `qwen3:1.7b` | 小型 (~1.7B) | 极快 | 基础稳定工具调用 | 日常轻量文件读取与字段提取 |
-| `qwen3:4b` | 中型 (~4B) | 中等 | 出色逻辑推理与容错 | 复杂多层逻辑分析与长文本总结 |
-| `llama4` | 大型 | 较慢 | 顶级复杂长程推理 | 深度长篇代码重构与综合多步决策 |
+| 模型         | 体积 | 速度 | 能力         | 最适合的场景 |
+| ------------ | ---- | ---- | ------------ | ------------ |
+| `qwen3:1.7b` | 小型 | 快   | 基础工具调用 | 简单任务     |
+| `qwen3:4b`   | 中型 | 中等 | 更强的推理   | 复杂分析     |
+| `llama4`     | 大型 | 较慢 | 高级推理能力 | 复杂工作流   |
 
-### 性能调优建议
+### 文件系统安全 {: #filesystem-security }
 
-- **预留充足系统内存**：对于中大型模型，建议本机配备 16GB 以上统一内存或独立显存；
-- **释放显存占用**：在运行 4B 以上模型时，建议关闭其它消耗显存的大型 3D 渲染工具；
-- **任务分流**：对于纯文件匹配过滤任务，优先选用 `qwen3:1.7b` 以获得毫秒级即时响应。
+将 Filesystem 服务器配置为仅访问特定目录：
 
----
+```json
+{
+  "args": [
+    "-y",
+    "@modelcontextprotocol/server-filesystem",
+    "/Users/<username>/Documents/Work",
+    "/Users/<username>/Documents/Projects"
+  ]
+}
+```
 
-## 常见疑难排查 (Troubleshooting)
+### 性能优化 {: #performance-optimization }
 
-### 提示模型不存在 (Model Not Found)
+- **分配充足的内存**（运行较大模型建议 8GB 以上）
+- 运行大型模型时**关闭其他应用程序**
+- **使用较小的模型**以获得更快的响应速度
+
+## 故障排除 {: #troubleshooting }
+
+### 常见问题 {: #common-issues }
+
+#### 找不到模型 (Model Not Found) {: #model-not-found }
 
 ```bash
-# 检查本地已缓存的模型列表
+# Check available models
 ollama list
 
-# 若缺失，请重新拉取对应权重
+# Pull the model if missing
 ollama pull qwen3:1.7b
 ```
 
-### 文件系统权限被拒绝 (Filesystem Access Denied)
+#### 文件系统访问被拒绝 (Filesystem Access Denied) {: #filesystem-access-denied }
 
-- 仔细核对 MCP 配置中填入的绝对路径是否存在拼写笔误；
-- 确保运行 Griptape Nodes 的当前系统用户对该文件夹具备真实的物理读取权限；
-- macOS 用户请检查系统偏好设置中是否授予了终端/应用对“桌面”与“下载”文件夹的访问权限。
+- 检查 MCP 服务器配置中的目录路径是否正确
+- 确认这些目录存在且可访问
+- 确保您拥有这些目录的读取权限
 
-### 工具调用失败或未触发 (Tool Use Not Working)
+#### 模型性能问题 (Model Performance Issues) {: #model-performance-issues }
 
-- 检查 Ollama Prompt 节点中的 **Use Native Tools** 是否已设置为 `True`；
-- 确认所选模型版本是否支持 Function Calling（部分纯对话模型不支持工具语法，推荐使用 Qwen3 或 Llama 系列）；
-- 检查 MCP 设置面板中 Filesystem 服务是否处于激活启用状态。
+- 尝试使用像 `qwen3:1.7b` 这样较小的模型
+- 关闭其他应用程序以释放内存
+- 检查系统资源占用情况（CPU、内存使用率）
 
----
+#### 工具调用不起作用 (Tool Use Not Working) {: #tool-use-not-working }
 
-## 推荐延伸阅读
+- 确保在 Ollama Prompt 中将 `use_native_tools` 设置为 `True`
+- 确认所选模型支持工具调用（Qwen3 模型均支持）
+- 检查 MCP 服务器是否已正确配置
 
-- **[典型 MCP 服务器范例库 (Example MCP Servers)](./servers/index.md)** — 探索更多由社区维护的现成工具服务；
-- **[连接类型深度解析 (Connection Types)](./index.md#connection-types)** — 深入研读不同协议底层的通信机制。
+## 后续步骤 {: #next-steps }
+
+掌握了如何将本地模型与 MCP 服务器结合使用后，您可以进一步探索：
+
+- **[示例 MCP 服务器](./servers/index.md)** - 设置其他服务器以获得更多外部工具能力
+- **[连接类型](./index.md#connection-types)** - 探索连接外部系统的不同方式

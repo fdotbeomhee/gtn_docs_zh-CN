@@ -1,81 +1,94 @@
-# 模型与算子库管理面板 (Managing Models and Libraries)
+# 管理模型与节点库 (Managing Models and Libraries) {: #managing-models-and-libraries }
 
-在 Griptape Nodes 中，部分算子节点需要在本地运行开源 AI 模型，因而在执行前必须先将庞大的模型权重下载并缓存至本地磁盘；另一些节点则来自于尚未安装的第三方扩展算子库。
+部分节点会在本地运行 AI 模型，需要先将模型文件下载到磁盘上才能运行；还有一些节点来自您尚未安装的节点库。这两者都可以在编辑器的 **Manage** 菜单中，通过 **Model Management** 和 **Library Management** 窗口进行管理。本页将涵盖这两个窗口。
 
-这两大核心资源的生命周期均由编辑器顶部菜单栏的 **Manage** 菜单统一纳管：分别对应 **Model Management (大模型管理)** 与 **Library Management (算子库管理)** 两大专属视窗。
+<!-- screenshot (#5166): the Manage menu open, showing Model Management and Library Management items -->
 
-> 关于算子库运行容器的底层技术原理（虚拟环境隔离、Shared 与 Isolated 模式切换等），请参阅 [算子库管理手册](../libraries.md)。本文档专注于上述两大图形化管理面板的具体交互。
+有关节点库背后的核心概念——各个节点库的安装如何彼此隔离、节点库的节点在何处执行，以及出现问题时该如何处理——请参阅[节点库 (Libraries)](../libraries.md)。本页主要介绍这两个管理窗口本身的操作。
 
----
+## 模型管理 (Model Management) {: #model-management }
 
-## 大模型管理 (Model Management)
+打开 **Manage → Model Management** 即可搜索、下载和清理模型。
 
-从顶部菜单栏选择 **Manage → Model Management** 即可打开模型管理中心，负责检索、后台异步下载以及清理本地模型权重。
+此窗口中的所有功能也可以在终端中通过 `gtn models` 命令完成（搜索、下载、列出、删除以及查看下载状态）——请参阅 [CLI 参考文档](../../reference/command_line_interface.md#models)。
 
-该面板的所有功能均完整提供了对应的命令行 CLI 支持：`gtn models`（包含搜索、下载、列举、删除与下载进度审计），详见 [命令行工具参考](../../reference/command_line_interface.md#models)。
+<!-- screenshot (#5166): the Model Management window with the search box, filter chips, and a couple of installed models listed -->
 
-### 1. 检索 Hugging Face 模型库
+### 搜索模型 (Searching for a model) {: #searching-for-a-model }
 
-在搜索框中键入关键词，系统会自动联想检索 Hugging Face 官方 Hub 上的开源模型。下拉结果卡片清晰展示模型的 Model ID、描述、社区累计下载量、点赞数 (Likes) 以及核心任务标签；对于本地已经安装的模型，会自动打上 **Installed** 标识。
+在搜索框中输入内容，系统会在您输入的同时实时搜索 Hugging Face 上的匹配模型。匹配结果会显示在搜索框下方的下拉菜单中，列出每个模型的 ID、说明（如果有）、下载量、点赞数以及部分标签；您已经安装的模型会标有 **Installed**。点击某个结果即可选中它——随后该字段会显示该模型的大小（待引擎查询完毕后）以及在 Hugging Face 上打开该模型的链接。
 
-若已明确知晓具体的模型命名空间（如 `black-forest-labs/FLUX.1-schnell`），可以直接在框中完整输入。
+如果您已经知道确切的模型 ID，可以直接输入它，而无需搜索并从下拉菜单中选择。
 
-### 2. 后台异步下载模型
+### 下载模型 (Downloading a model) {: #downloading-a-model }
 
-选中目标模型后点击 **Download** 按钮。**下载任务在底层以完全异步的后台服务方式运转**：创作者可以随时关闭该管理弹窗、切回画布继续搭建工作流，或者切换至算子库面板，后台断点续传与下载进度丝毫不会中断。
+选中模型后，点击 **Download**。下载会在后台开始——您可以继续工作、关闭窗口或切换到 Library Management，下载将在后台继续进行。
 
-### 3. 监控下载进度与状态
+### 跟踪进度 (Tracking progress) {: #tracking-progress }
 
-**Downloads** 选项卡集中列出了所有正在进行与最近完成的任务：
+**Downloads** 部分列出了所有正在进行和最近完成的下载任务，每个任务都带有一个状态徽章：
 
-| 状态标签 | 状态标识含义与详细展现 |
-| :--- | :--- |
-| **Downloading**（下载中） | 实时呈现动态进度条、已下载数据量 / 总数据量（GB）以及精确的百分比进度。 |
-| **Completed**（下载完成） | 模型已成功落盘并完成 SHA256 完整性哈希校验，进度条满格呈现绿色。 |
-| **Failed**（下载失败） | 因网络波动或无权限导致中断。卡片下方会明确输出详细报错（若因门禁限制，会附带 Hugging Face 申请直链）。 |
+| 状态            | 含义                                                                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Downloading** | 正在下载。显示进度条、已完成的 GB 数与总大小，以及完成百分比。                                                                               |
+| **Completed**   | 已完成；进度条变为绿色填满状态。                                                                                                             |
+| **Failed**      | 下载未完成。条目下方会显示错误消息（如果是由于权限问题导致的，还会包含 Hugging Face 访问申请链接——详见下文[受限模型](#gated-models-need-a-token)）。 |
 
-使用顶部的 **All / Downloads / Models** 过滤芯片可极速切换查看活跃任务或已落盘模型。点击下载中任务卡片上的垃圾桶图标，可在确认后随时取消下载并清理未完成的临时碎片。
+使用列表上方的 **All / Downloads / Models** 筛选标签，可以将列表范围缩小为仅显示活动下载或仅显示已安装的模型。
 
-### 4. 清理与删除本地模型
+### 取消下载 (Cancelling a download) {: #cancelling-a-download }
 
-切换至 **Installed Models** 面板，此处列出了本机磁盘上已缓存的所有模型实体及其占用的真实磁盘空间（GB）。
+点击仍在下载中的条目上的垃圾桶图标即可取消下载。系统会先弹出一个 **Cancel Download** 确认对话框——点击 **Keep Downloading** 会返回继续下载，点击 **Cancel Download** 则会停止下载并移除未完成的下载记录。
 
-点击垃圾桶图标会弹出 **Delete Model** 确认框：**删除是彻底物理擦除并释放硬盘空间**。依赖该模型的任何工作流在重新下载前将无法执行。
+<!-- screenshot (#5166): the Cancel Download confirmation dialog -->
 
-### 5. 受门禁保护模型 (Gated Models) 的 Token 配置
+### 删除模型 (Deleting a model) {: #deleting-a-model }
 
-Hugging Face 上的部分知名开源大模型（例如 Llama、FLUX 等）属于门禁模型——在拉取权重前，用户必须首先在 Hugging Face 网页端签署用户协议获得授权，并在 Griptape Nodes 中配置个人的访问令牌 (Token)：
+**Installed Models** 部分列出了您已经下载的所有模型及其本地路径和大小。点击垃圾桶图标即可移除模型。系统会先弹出 **Delete Model** 对话框进行确认——删除操作是永久性的，会从本地存储中移除文件，并且任何依赖该模型的工作流都将无法运行，直到您重新下载该模型或将工作流指向另一个模型。
 
-若检测到尚未配置 Token，面板顶部会弹出醒目的警告横幅：点击横幅直达 **Settings → API Keys & Secrets**，将申请到的凭证写入 `HF_TOKEN` 环境变量即可立即解锁下载权限。
+<!-- screenshot (#5166): the Delete Model confirmation dialog -->
 
----
+### 受限模型需要访问令牌 (Gated models need a token) {: #gated-models-need-a-token }
 
-## 算子库管理 (Library Management)
+Hugging Face 上的部分模型是受限模型 (gated models)——您需要先在模型的页面上申请访问权限，并且在 Griptape Nodes 中配置好 Hugging Face 访问令牌后才能下载它们。如果尚未配置令牌，Model Management 窗口顶部会显示一条横幅说明解决方法：在 Hugging Face 上创建一个令牌，然后在 **Settings → API Keys & Secrets** 下将其添加为 `HF_TOKEN`。点击横幅上的链接可直接跳转到该设置页面。
 
-从顶部菜单栏选择 **Manage → Library Management** 唤出算子库管理器。在命令行终端下，等价于 `gtn libraries download <git-url>` 与 `gtn libraries sync` 命令。
+有关完整操作指南（包括如何申请特定受限模型的访问权限），请参阅[使用 Hugging Face 的节点设置指南](../integrations/hugging_face.md)。
 
-面板顶部提供实时过滤器（可按库名搜索，或通过 **All / Updates / Errors** 芯片筛选），点击右上角图标可一键全局探测更新或手动刷新列表状态。
+## 节点库管理 (Library Management) {: #library-management }
 
-点击任意算子库的行卡片可展开其详细视图：查看库描述、Git 远程仓库地址、当前分支/提交哈希，以及引擎在加载该库时抛出的任何详细日志。
+打开 **Manage → Library Management** 即可安装、更新和移除节点库。在终端中，`gtn libraries download <git-url>` 和 `gtn libraries sync` 涵盖了安装和更新操作——请参阅 [CLI 参考文档](../../reference/command_line_interface.md#libraries)。
 
-### 1. 安装新算子库
+<!-- screenshot (#5166): the Library Management window with the filter bar and a few installed libraries listed -->
 
-点击 **Add Library** 唤起安装弹窗，粘贴社区开源库的 Git 仓库地址（如 GitHub 链接），点击 **Install**。
+顶部的筛选栏允许您按名称搜索已安装的节点库，并使用 **All / Updates / Errors** 筛选标签缩小列表范围——**Errors** 是查找加载失败节点库的最快方式。筛选标签旁边的两个图标按钮可让您**检查所有节点库的更新**或仅**刷新**列表。
 
-编辑器首先会快速探测该仓库的元数据清单，向你呈现包含库名称、描述版本以及所含节点总数的确认弹窗，确认无误后开始克隆并安装依赖。
+点击任意节点库所在的行即可将其展开，查看其说明、Git 远程仓库地址和引用（针对通过 Git 安装的节点库），以及引擎在加载它时报告的任何问题。
 
-点击 **Advanced Options**（高级选项）可以手动指定：
-- **Branch / Tag / Commit**：精准指定拉取某个特定的 Git 引用而非默认的 `main` 分支；
-- **Download Directory**：自定义该库的本地磁盘落盘路径。
+### 安装节点库 (Installing a library) {: #installing-a-library }
 
-若暂时不确定安装什么，点击下方的 **Browse Community Libraries** 即可探索官方精选的社区插件库。
+点击 **Add Library** 打开 **Add Library** 对话框。粘贴 Git URL（例如托管社区节点库的 GitHub 仓库地址）并点击 **Install**。
 
-### 2. 算子库在线平滑升级 (Updating)
+<!-- screenshot (#5166): the Add Library dialog with a Git URL entered and Advanced Options expanded -->
 
-展开带有 Git 远程源的算子库，点击 **Check for Updates** 即可比对本地提交与远端最新版本。一旦检测到可用更新，行操作区会浮现 **Update to x.x.x** 按钮，点击一键拉取最新代码并热重载。
+在实际克隆仓库之前，编辑器会先检查该仓库并向您显示确认信息，包含该节点库的名称、说明、版本和节点数量，因此如果它不是您期望的节点库，您可以随时取消返回。
 
-若某库的 Pip 依赖在首次拉取时偶发中断，无需重新克隆整个仓库，直接点击其卡片中的 **Install Dependencies** 按钮即可单独对依赖环境进行安全重试重装。
+**Advanced Options**（URL 字段下方的展开项）允许您设置：
 
-### 3. 停用与卸载算子库
+- **Branch / Tag / Commit** — 安装指定的 Git 引用，而不是仓库的默认分支。
+- **Download Directory** — 如果您不想使用默认的节点库目录，可以指定将该节点库克隆到哪个目录。点击文件夹图标可浏览选择目录。
 
-Library Management 视窗专注于算子库的拉取与版本对齐，若需要彻底从磁盘物理擦除算子库、将其临时置灰停用，或调整其在操作系统层面的运行容器（Shared 进程混跑 vs Isolated 子进程沙盒隔离），请在 **Configuration Editor → Libraries** 面板中操作，详见 [算子库管理手册](../libraries.md#toggling-and-removing-libraries)。
+不确定该安装什么？点击表单下方的 **Browse Community Libraries** 可打开一份精选社区节点库目录，您可以从中复制 URL 并粘贴回上方的输入框中。
+
+如果目标目录中已经存在内容（例如同一节点库此前的安装内容，或不相关的文件），系统会弹出确认提示询问是否覆盖。覆盖操作具有破坏性：它会删除该目录下的所有现有内容（包括 Git 检出目录中任何未提交的修改），并将其替换为新安装的内容。当您更新包含本地修改的节点库时，也会看到相同的覆盖确认提示。
+
+### 更新节点库 (Updating a library) {: #updating-a-library }
+
+展开带有 Git 远程仓库的节点库并点击 **Check for Updates**，即可将其与远程仓库进行比对。如果有可用更新，该行上会出现一个 **Update** 按钮（当引擎获知目标版本号时，按钮上会标明版本号，例如 **Update to 1.4.0**）；点击该按钮即可拉取更新。如果某个更新处于暂缓期——新发布的版本需要经过最短冷却时间后才会开放更新，以免您拉取到几分钟前刚发布的版本——该行会显示距离可更新还剩多长时间，而不会显示 Update 按钮。
+
+您也可以直接从展开的行中将节点库切换到不同的分支、标签或提交：点击当前的引用名称即可就地编辑，然后确认即可。
+
+如果某个节点库的依赖项未能自动安装，点击其展开行上的 **Install Dependencies** 可以仅重试安装依赖这一步，而无需重新克隆该节点库。
+
+### 移除节点库 (Removing a library) {: #removing-a-library }
+
+Library Management 窗口本身不会从磁盘上删除节点库的文件——关于如何删除磁盘文件，以及如何在不移除节点库的情况下将其关闭停用，请参阅[节点库指南](../libraries.md)中的[启用/禁用与移除节点库](../libraries.md#toggling-and-removing-libraries)。

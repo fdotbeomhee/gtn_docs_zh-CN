@@ -30,7 +30,7 @@
 
 ---
 
-## 核心连接类型 (Connection Types)
+## 核心连接类型 (Connection Types) {: #connection-types }
 
 智能体主要通过两种标准化途径连接到外部应用程序：
 

@@ -80,7 +80,17 @@ environment:
 
 若某个宏模板中声明了必选的内置变量（例如 `{workflow_name}`），但在运算时外部并未挂载有效的工作流，宏解析会立即报错阻断；若声明为带问号的可选变量（`{workflow_name?:_}`），该代码块会自动优雅隐形。
 
-### 未保存工作流的路径边缘处理
+### 情境宏中的内置变量 (Builtin variables in situation macros) {: #builtin-variables-in-situation-macros }
+
+`save_static_file` 情境同时使用了 `workflow_dir` 与 `static_files_dir`：
+
+```text
+{workflow_dir?:/}{static_files_dir}/{file_name_base}{###?:^_}.{file_extension}
+```
+
+如果 `workflow_dir` 可用，静态文件会存入工作流文件夹的子目录中；如果不可用，`{workflow_dir?:/}` 块会被省略，路径将变为相对于工作区（workspace-relative）的路径。
+
+### 未保存工作流的路径边缘处理 {: #unsaved-workflows }
 
 从未在磁盘上保存过的新建工作流尚未生成物理实体文件。当你在工程浏览器某个特定子文件夹中点击新建时，编辑器会将该文件夹路径告知引擎，此时 `{workflow_dir}` 会临时指向该文件夹。
 

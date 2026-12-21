@@ -26,3 +26,5 @@ desktop.ini
 .vscode/
 *.swp
 *.swo
+.sync_state.json
+

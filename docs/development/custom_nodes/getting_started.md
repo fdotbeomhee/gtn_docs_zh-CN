@@ -1,58 +1,52 @@
-# 自定义算子开发新手入门指南 (Getting Started)
+# 节点开发入门 (Getting Started with Node Development) {: #getting-started-with-node-development }
 
-!!! tip "面向 AI 编程助手与 Coding Agents"
+!!! tip "面向 AI 编程助手与编码智能体 (For AI Assistants & Coding Agents)"
 
-    本文档提供了便于大模型极速解析的标准 Markdown 格式；完整的索引请参见 [面向智能体索引](../../for_agents.md)。
+    本指南提供面向 AI 编程助手的后处理 Markdown 格式。站点公开了完整的机器可读接口；索引请参见 [面向智能体指南](../../for_agents.md)。
 
-    - **新手极速入门 (即本页)**：[Markdown 链接](https://docs.griptapenodes.com/en/stable/development/custom_nodes/getting_started/index.md)
-    - **算子开发全景概览**：[Markdown 链接](https://docs.griptapenodes.com/en/stable/development/custom_nodes/index.md)
-    - **完整工业级范例源码**：[查看 Python 示例](https://raw.githubusercontent.com/griptape-ai/griptape-nodes/main/docs/development/custom_nodes/example_control_node.py)
+    - **快速入门**（本页）：[Markdown](https://docs.griptapenodes.com/en/stable/development/custom_nodes/getting_started/index.md)
+    - **概览**：[Markdown](https://docs.griptapenodes.com/en/stable/development/custom_nodes/index.md)
+    - **示例代码**：[查看 Python 示例](https://raw.githubusercontent.com/griptape-ai/griptape-nodes/main/docs/development/custom_nodes/example_control_node.py)
 
-    **推荐使用方式：** 将上述 URL 提供给你的 AI 编程助手并提示：
-    `"请阅读该算子开发指南: [URL]，并指导我构建一个自定义 Griptape 算子"`
+    **使用方式：** 将你的 AI 编程助手指向这些 URL，并提供如下指令：
+    `"Read this node development guide: [URL] and help me build a custom node"`
 
-本篇入门教程专为**初次涉足 Griptape Nodes 生态系统**、希望快速且自信地构建出可用扩展算子的开发者编写。
+本页面面向**初次接触 Griptape Nodes 生态系统**、希望自信地构建自定义节点的开发者。
 
-它是通往本章节后续更深邃、更完备技术参考手册的亲切“第一道大门”——完整的高阶知识地图请参见 [算子开发概览](index.md)。
+它是通往本节其余更深入、更详尽技术文档的新手友好“入口”——完整的参考页面地图请参见 [概览](index.md)。
 
----
+## 编写代码前的心智模型 (What you’ll build (mentally) before you write code) {: #what-youll-build-mentally-before-you-write-code }
 
-## 动笔编码前的心智模型 (Mental Model)
+从宏观层面看：
 
-从宏观工程视角来看：
+- **节点 (Node)** 是一个定义了**参数 (Parameters)**（输入/输出/属性）与 `process()` 方法的 Python 类。
+- **工作流 (Workflow / Flow)** 是由参数连接而成的节点图。
+- 参数同时扮演两个角色：
+    - **界面元素 (UI elements)**（用户所看到、编辑和连接的对象），以及
+    - **带类型检查的连接点 (type-checked connection points)**（决定什么可以连接到什么）。
 
-- **算子节点 (Node)**：是一个继承自基础基类的 Python 类，负责声明一组**属性参数 (Parameters)**（输入、输出与面板控件）并实现核心计算方法 `process()`；
-- **工作流 (Flow)**：是一个有向无环图 (DAG)，由各个节点通过参数端口连线组合而成；
-- **属性参数 (Parameters)** 同时扮演着双重角色：
-    - **前端 UI 交互组件**：决定了用户在画布上看到的输入框、下拉框、滑块与连线端口；
-    - **强类型校验连接锚点**：在底层严格把控“哪个端口能够连入哪个端口”，杜绝类型失配。
+### 选择合适的基类节点类型 (Choose the right base node type) {: #choose-the-right-base-node-type }
 
-### 准确挑选算子基类
+- **`DataNode`**：当你的节点只处理数据且不需要分支执行流时使用。
+- **`ControlNode`**：当你的节点需要显式的执行控制流（control in/out）时使用。
+- **`SuccessFailureNode`**：当你希望针对成功与失败提供独立的控制流输出端口时使用。
+- **迭代循环节点 (Iterative loop nodes)**：引擎的循环原语构建在 `BaseIterativeStartNode` / `BaseIterativeEndNode` 之上。
 
-- **`DataNode` (数据节点)**：当节点专注于处理纯数据、无需分流或控制流程走向时使用；
-- **`ControlNode` (控制节点)**：当节点需要显式接入执行控制流（带 `exec_in` / `exec_out` 连线）时使用；
-- **`SuccessFailureNode` (分支决策节点)**：当需要在节点运行后分化出独立的“成功 (Success)”与“失败 (Failure)”双控制流出口时使用；
-- **循环迭代算子**：引擎底层的循环原语基于 `BaseIterativeStartNode` / `BaseIterativeEndNode` 构建。
+如果不确定，请先从 `DataNode` 开始，只有在确实需要时再升级到 `ControlNode` 或循环节点。
 
-*建议：若初次开发且拿捏不准，**请始终率先从 `DataNode` 开始起步**；只有在真正需要控制流或长周期异步轮询时，再平滑重构升级至 `ControlNode`。*
+## 快速开始（推荐路径） (Quick start (recommended path)) {: #quick-start-recommended-path }
 
----
+如果你以前从未构建过 Griptape 节点，这是跑通第一个节点的最快路径：
 
-## 极速起步推荐流水线 (Quick start)
+- 从 [节点库模板仓库](https://github.com/griptape-ai/griptape-nodes-library-template/) 起步（参见 [概览](index.md#start-from-the-template-repository)）
+- 先构建单个 `DataNode`（不带控制流）。
+- 对于常见类型，优先使用内置的 `Parameter*` 辅助构造类。
+- 使用 `validate_before_node_run()` 验证输入。
+- 需要读取密钥时使用 `GetSecretValueRequest`，不要直接调用 `GriptapeNodes.SecretsManager()`。
 
-构建首个 Griptape 算子的最高效路径：
+## 你的第一个节点（最小示例） (Your first node (minimal example)) {: #your-first-node-minimal-example }
 
-1. 基于官方的 [算子库脚手架模板仓库](https://github.com/griptape-ai/griptape-nodes-library-template/) 快速派生初始化（详见 [模板指引](index.md#start-from-the-template-repository)）；
-2. 率先构建单一的 `DataNode`（无需介入控制流连线）；
-3. 尽量优先采用官方封装的 `Parameter*` 辅助快捷构造器处理通用类型；
-4. 利用 `validate_before_node_run()` 在运行前实施输入健壮性校验；
-5. 若需读取 API 密钥等敏感信息，必须通过 `GetSecretValueRequest` 请求，切勿直接实例化私有管理器。
-
----
-
-## 你的第一个自定义算子 (最小化可用范例)
-
-这是你能构建的最精简且功能完整的实用算子：接收一个字符串，将其转换为大写，并对外广播输出。
+这是你能构建的最小实用节点：读取字符串，进行转换，并输出字符串。
 
 ```python
 from griptape_nodes.exe_types.core_types import Parameter, ParameterMode
@@ -61,25 +55,29 @@ from griptape_nodes.exe_types.node_types import DataNode
 
 class UppercaseText(DataNode):
     def __init__(self, **kwargs) -> None:
-        # 始终显式调用父类构造函数，以便引擎初始化底层上下文与运行时状态机
+        # Always call the parent constructor so the engine can initialize
+        # the node’s internal state and register the node context.
         super().__init__(**kwargs)
 
-        # add_parameter(...) 用于向节点注册一个属性参数
-        # 参数定义了：
-        # - 用户在 UI 面板上可调节的内容 (PROPERTY 模式)
-        # - 允许来自上游其他节点的连线插槽 (INPUT 模式)
-        # - 对外广播提供给下游节点的输出插槽 (OUTPUT 模式)
+        # add_parameter(...) registers a Parameter with the node.
+        # Parameters define:
+        # - what users can configure (PROPERTY mode),
+        # - what can be connected from other nodes (INPUT mode),
+        # - what can be connected to other nodes (OUTPUT mode).
         self.add_parameter(
             Parameter(
                 name="text",
-                # 参数的 "type" 是其在引擎内部的基础强类型，用于决定前端渲染与连线校验
+                # A parameter's "type" is its primary data type in the engine.
+                # It influences UI defaults and connection type checking.
                 type="str",
-                # input_types 明确限定允许连入该参数的上游类型列表
+                # input_types controls what types can connect INTO this parameter.
+                # You can allow multiple incoming types if you need flexible wiring.
                 input_types=["str"],
-                # default_value 是在未连线且用户未在 UI 手动输入时的默认缺省值
+                # default_value is used when nothing is connected and the user
+                # hasn't set a value in the UI.
                 default_value="Hello Griptape Nodes",
                 allowed_modes={ParameterMode.INPUT, ParameterMode.PROPERTY},
-                tooltip="输入的待转换文本",
+                tooltip="Input text",
             )
         )
 
@@ -89,61 +87,67 @@ class UppercaseText(DataNode):
                 type="str",
                 output_type="str",
                 allowed_modes={ParameterMode.OUTPUT},
-                tooltip="转换后生成的大写输出文本",
+                tooltip="Uppercased output",
             )
         )
 
     def process(self) -> None:
-        # 当节点在工作流中被触发执行时，引擎会自动调用 process()
-        # 通过 get_parameter_value(...) 读取输入，并将计算产出写入 parameter_output_values 字典
+        # process() is called when the node executes in a flow.
+        # Read inputs via get_parameter_value(...) and write outputs via parameter_output_values.
         text = self.get_parameter_value("text") or ""
         self.parameter_output_values["uppercased"] = text.upper()
 ```
 
-### 敏捷即时验证
+### 边写边测 (Test as you go) {: #test-as-you-go }
 
-- 编写或修改算子后，在画布中拖出该节点搭建一条最小工作流：
-    - 检查前端 UI 呈现是否符合预期（端口位置、输入框样式、悬停提示）；
-    - 运行工作流，确认输出端口的数据是否正确更新；
-    - 故意传入非法数据，测试验证错误提示是否清晰、具备可操作性。
+- 添加或编辑节点后，在简单的工作流中运行并验证：
+    - 参数界面显示正常（输入、属性、输出）
+    - 输出值在界面中正确更新
+    - 校验报错信息具备明确的可操作指引
 
----
+## 参数：实用模型 (Parameters: the practical model) {: #parameters-the-practical-model }
 
-## 属性参数体系实战 (Parameters)
+每个参数都可以工作在三种“模式”下：
 
-每个参数均可工作在以下三种模式（允许组合）：
+- **输入 (Input)**：接收来自另一个节点的连接
+- **输出 (Output)**：向另一个节点提供连接
+- **属性 (Property)**：节点界面中可供用户配置的值
 
-- **Input (输入端口)**：在节点左侧显现，接收来自其他上游节点的物理连线；
-- **Output (输出端口)**：在节点右侧显现，将数据对外广播给下游节点；
-- **Property (属性面板)**：在节点中央或右侧属性检查器中呈现为可编辑控件。
+### 在常见场景下使用 `Parameter*` 辅助类 (Use `Parameter*` helpers for common cases) {: #use-parameter-helpers-for-common-cases }
 
-### 优先使用 `Parameter*` 辅助快捷构造器
+核心引擎在 `griptape_nodes.exe_types.param_types.*` 下提供了参数辅助构造类，例如：
 
-引擎在 `griptape_nodes.exe_types.param_types.*` 命名空间下预装了极为丰富的强类型辅助构造器，例如：
+- `ParameterString`、`ParameterInt`、`ParameterFloat`、`ParameterBool`
+- `ParameterJson`、`ParameterDict`、`ParameterRange`
+- `ParameterImage`、`ParameterAudio`、`ParameterVideo`、`Parameter3D`
+- `ParameterButton`
 
-- 基础标量类：`ParameterString`, `ParameterInt`, `ParameterFloat`, `ParameterBool`
-- 结构化容器类：`ParameterJson`, `ParameterDict`, `ParameterRange`
-- 多媒体资产类：`ParameterImage`, `ParameterAudio`, `ParameterVideo`, `Parameter3D`
-- UI 交互类：`ParameterButton`
+这些辅助类非常实用，因为它们：
 
-这些构造器的巨大优势在于：预先锁定了精准的 `type` / `output_type` 并配置好了开箱即用的 `ui_options`，且普遍支持 `accept_any=True` 宽容类型转换。详见 [参数辅助构造器指南](parameters.md#parameter-helper-constructs-parameterstring-parameterint)。
+- 预先设定好了目标 `type` / `output_type` 以及常用的 `ui_options`
+- 通常支持 `accept_any=True` 以安全地转换值类型
+- 将多个界面选项暴露为 Python 属性，便于在运行时动态更新
 
-### 容器结构：`ParameterList` 与 `ParameterDictionary`
+如果需要快速查阅，请参见参数参考文档中的 [参数辅助构造类](parameters.md#parameter-helper-constructs-parameterstring-parameterint) 章节。
 
-- **`ParameterList`**：用于在前端呈现“动态增删的多项同构列表”；
-    - 读取时调用 `get_parameter_list_value()` 会自动展平嵌套迭代器；
-    - *陷阱提醒：当前底层实现会默认忽略假值项（如 `0`、`False`）；若列表中包含此类布尔或零值，请通过 `get_parameter_value()` 提取后自行在 Python 代码中展平。*
-- **`ParameterDictionary`**：用于在 UI 面板中维护一组有序的键值对映射表。
+### 容器：`ParameterList` 与 `ParameterDictionary` (Containers: `ParameterList` and `ParameterDictionary`) {: #containers-parameterlist-and-parameterdictionary }
 
-### 特征控件 (Traits)：赋予丰富的 UI 表现与范围约束
+- **`ParameterList`**：当你需要在节点界面中接收“多个同类型项”时使用。
+    - 读取方式：`get_parameter_list_value()` 会展平嵌套的可迭代对象。
+    - 注意：当前实现会过滤掉假值项（例如 `0`、`False`）。如果需要保留这些值，请改用 `get_parameter_value()` 并手动展平。
+- **`ParameterDictionary`**：当你需要在界面中维护有序的键/值条目时使用。
 
-Traits 可以无侵入式附加到 Parameter 上，以赋予其高阶前端交互形态：
+### 特征控件 (Traits)：界面行为与校验 (Traits: UI behaviors and validation) {: #traits-ui-behaviors-and-validation }
 
-- `Options(...)`：下拉枚举选择菜单（选项列表安全持久化在 `ui_options` 中）；
-- `Slider(min_val, max_val)`：数值滑动条控件，同时施加数值范围硬约束；
-- `FileSystemPicker(...)`：文件/目录拾取对话框（支持扩展名过滤与工作区边界约束）。
+特征控件 (Traits) 附加在参数上，用于为其添加界面表现与校验行为。
 
-范例：声明一个带滑动条的浮点温度参数：
+常用的特征控件包括：
+
+- `Options(...)`：下拉菜单（选项保存在 `ui_options` 中以保证序列化稳定性）
+- `Slider(min_val, max_val)`：滑块界面 + 范围校验
+- `FileSystemPicker(...)`：文件/目录选择器界面（支持扩展名过滤与工作区边界限制）
+
+示例：数值滑块参数：
 
 ```python
 from griptape_nodes.exe_types.core_types import Parameter, ParameterMode
@@ -154,59 +158,46 @@ self.add_parameter(
         name="temperature",
         type="float",
         default_value=0.7,
-        tooltip="采样随机度 (数值越高越具发散性)",
+        tooltip="Sampling temperature (higher = more random)",
+        # This can be a pure PROPERTY, or INPUT+PROPERTY if you want to allow wiring.
         allowed_modes={ParameterMode.INPUT, ParameterMode.PROPERTY},
-        # 通过 traits 参数以内联集合形式挂载控件特征
+        # Common pattern in the codebase: attach traits inline via the `traits` argument.
         traits={Slider(min_val=0.0, max_val=2.0)},
     )
 )
 ```
 
----
+## 校验、错误处理与用户体验 (Validation, error handling, and user experience) {: #validation-error-handling-and-user-experience }
 
-## 校验机制、异常防御与用户体验 (Validation & UX)
+对于新开发者，良好的默认准则如下：
 
-为保障工业级稳定性，推荐遵循以下准则：
+- 使用 `validate_before_node_run()` 进行参数校验
+- 尽早失败并提供具备可操作指引的错误消息（明确告知用户需要连接什么端口或设置什么值）
+- 如果节点可能执行失败但你希望工作流继续运行，请使用 `SuccessFailureNode` 并显式引导失败分支
 
-- 在执行实质运算前，使用 `validate_before_node_run()` 钩子拦截非法或空缺的必要参数；
-- 尽早快速失败 (Fail-early)，并向用户提供明确指导如何修复的诊断报错（如“缺少输入端口连线，请连接上游提示词节点”）；
-- 若某些节点允许非致命失败，且你希望主干工作流继续平稳运行，请选用 `SuccessFailureNode` 将成功与失败的控制流进行显式分流。
+文档中可供参考的示例：
 
----
+- 有关控制流概念和状态汇报，请参见 [Start Flow](https://github.com/griptape-ai/griptape-nodes-library-standard/blob/main/docs/nodes/execution/StartFlow.md) 与 [End Flow](https://github.com/griptape-ai/griptape-nodes-library-standard/blob/main/docs/nodes/execution/EndFlow.md)。
 
-## 高频常见易错坑点 (Common gotchas)
+## 常见易错点 (Common gotchas) {: #common-gotchas }
 
-- **`get_parameter_list_value()` 会静默丢弃假值**：若列表可能承载 `0`、空串或 `False`，请改用基础的 `get_parameter_value()` 获取原始数据并手动处理。
-- **`ui_options` 键值冲突优先级**：若同时传递了 `hide=...` 别名参数与 `ui_options={"hide": ...}`，**字典形式的 `ui_options` 拥有最高裁决权**。
-- **敏感凭据管理**：绝对不要在代码中硬编码任何 API 密钥或密码！请始终使用统一的请求机制读取：
-  `GriptapeNodes.handle_request(GetSecretValueRequest(key=...))`。
+- **`get_parameter_list_value()` 会丢弃假值项**：如果你的列表可能包含 `0` 或 `False`，请使用 `get_parameter_value()` 并手动展平。
+- **`ui_options` 冲突**：如果同时传入了 `hide=...` 与 `ui_options={"hide": ...}`，则以 `ui_options` 中的值为准。
+- **密钥 (Secrets)**：切勿在代码中硬编码 API 密钥。请使用 `GriptapeNodes.handle_request(GetSecretValueRequest(key=...))`。
 
----
+## 密钥与配置 (Secrets and configuration) {: #secrets-and-configuration }
 
-## 敏感凭证与全局配置接入 (Secrets)
+当节点需要 API 密钥或其他机密凭证时：
 
-当算子依赖第三方商业云端 API 密钥时：
+- 在节点库配置文件（`griptape_nodes_library.json`）中注册所需的密钥名称
+- 通过 `GriptapeNodes.handle_request(GetSecretValueRequest(key="NAME"))` 读取密钥。当节点在 Worker 子进程中执行时，直接调用管理器访问器会被拒绝；而请求机制由持有密钥的引擎负责应答，在任一进程中均可正常工作。
 
-1. 在算子库清单 `griptape_nodes_library.json` 中声明所需的 Secret 键名；
-2. 在节点代码中通过统一的引擎解耦请求提取：
-   ```python
-   from griptape_nodes.exe_types.requests import GetSecretValueRequest
-   from griptape_nodes.retained_mode import GriptapeNodes
-   
-   api_key = GriptapeNodes.handle_request(GetSecretValueRequest(key="MY_SERVICE_API_KEY")).value
-   ```
-   *架构优势：无论算子运行在主进程还是 Worker 独立子进程沙盒中，该请求均能安全穿越进程边界并由掌握密钥的主核统一应答。*
+## 在哪里查找真实示例 (Where to look for real examples) {: #where-to-look-for-real-examples }
 
----
+- **标准节点库节点**：`libraries/griptape_nodes_library/griptape_nodes_library/`
+- **引擎内部实现**（进阶）：`src/griptape_nodes/`
 
-## 寻找真实官方参考代码
+## 下一步 (Next steps) {: #next-steps }
 
-- **官方标准算子库实现源码**：`libraries/griptape_nodes_library/griptape_nodes_library/`
-- **引擎底层内核实现**（进阶）：`src/griptape_nodes/`
-
----
-
-## 后续进阶学习路线
-
-- 阅读核心技术参考手册：[参数体系全解 (Parameters)](parameters.md)、[生命周期与执行流 (Execution and Lifecycle)](execution_and_lifecycle.md)；
-- 翻阅标准库中的经典算子源码，直接借鉴成熟的设计范式与工程结构。
+- 阅读更深入的技术参考文档：[参数](parameters.md)、[执行与生命周期](execution_and_lifecycle.md) 以及本节中的其余页面
+- 浏览标准库中的几个节点，借鉴符合你使用场景的设计模式

@@ -38,7 +38,13 @@ Griptape Nodes 具备强大的多模型提供商协同能力，支持在侧边�
 
 ---
 
-## 在侧边栏对话中快速选用提供商
+## 由项目或工作区设置的提供商列表 (Provider Lists Set by a Project or Workspace) {: #provider-lists-set-by-a-project-or-workspace }
+
+项目或工作区配置文件可以提供自己的 `agent.providers` 列表（以及 `agent.active_provider` 默认值），例如用于统一团队共享的提供商标准。当配置文件设置了该项时，它将完全接管整个列表：**AI Providers** 区域会以只读形式显示这些提供商，并且在项目或工作区停止设置 `agent.providers` 之前，**+ Add Provider**、编辑和删除功能均不可用。
+
+---
+
+## 在侧边栏对话中快速选用提供商 {: #using-a-provider-in-the-chat-sidebar }
 
 一旦提供商成功配置并启用，其名下的所有模型将自动同步呈现在侧边栏对话界面的 **Model** 下拉菜单中，并按提供商名称清晰分组。点击任意模型即可瞬间无感热切换。
 

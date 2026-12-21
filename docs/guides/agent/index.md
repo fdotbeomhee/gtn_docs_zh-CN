@@ -1,51 +1,63 @@
-# 智能体助理概览 (Agent)
+# 智能体 (Agent) {: #agent }
 
-**智能体助理 (Agent)** 是深度内嵌在 Griptape Nodes 桌面环境中的智能协作副驾驶。它具备直接感知、内省并操作当前工作流画布的强大特权。通过日常的自然语言对话，你可以向它咨询专业问题、让它代为搭建连接算子节点、执行工作流计算，或深度排查画布上的拓扑异常。
+智能体 (Agent) 是一个内置的 AI 助手，可以直接访问您的工作流。您可以通过日常对话向它提问、让它构建节点、运行工作流或检查画布上的内容。
 
----
+<!-- TODO(#5095): screenshot of the full sidebar showing the chat tab active, the model dropdown, and a sample conversation -->
 
-## 开启侧边栏对话面板 (Open the sidebar)
+## 打开侧边栏 (Open the sidebar) {: #open-the-sidebar }
 
-智能体面板常驻于画布右侧的折叠侧边栏中。点击侧边栏顶部的 **气泡对话图标 (chat bubble)**（侧边栏面板标签页的第一个图标）即可展开对话视窗。
+侧边栏位于 Griptape Nodes 画布的右侧。点击**聊天气泡**标签页（Sidebar Panels 标题栏中的第一个图标）即可将其打开。
 
----
+<!-- TODO(#5095): screenshot highlighting the Sidebar Panels tabs, with the chat tab indicated -->
 
-## 灵活选用推理大模型 (Choose a model)
+## 选择模型 (Choose a model) {: #choose-a-model }
 
-在对话面板顶部，点击 **Model (模型)** 下拉菜单即可浏览所有按服务提供商归类分组的模型列表：
+在聊天面板顶部，点击 **Model** 下拉菜单以查看按提供商分组的所有可用模型：
 
-- **Griptape Cloud 官方托管模型**（置顶分组）：开箱即用，涵盖业界领先的 Claude 3.5/3.7、GPT-4o、Gemini 2.0/2.5、DeepSeek-R1/V3 以及 Llama 3 系列——出厂即配，无需任何繁琐的 API Key 登记；
-- **自定义本地与第三方提供商**：已配置的本地模型（如 Ollama、LM Studio）或自定义端点会以独立的小节清晰呈现在下方；
-- **实时过滤**：在顶部的 **Search models...** 输入框中键入关键字快速模糊检索；
-- **配置中心快捷入口**：点击列表底部的 **Manage providers...** 可一键跳转至 [模型提供商管理面板](./providers/index.md)。
+<!-- TODO(#5095): screenshot of the model dropdown open, showing Griptape Cloud models at top and an Ollama section below -->
 
----
+- 顶部组包含 **Griptape Cloud** 模型（Claude、GPT、Gemini、DeepSeek、Llama 等）——默认可用，无需任何配置
+- 您配置的任何其他提供商都会在下方作为带有各自标签的分组显示
+- 使用 **Search models...** 按名称筛选模型
+- 点击底部的 **Manage providers...** 可打开[模型提供商 (Providers)](./providers/index.md)
 
-## 发起对话与指令交互 (Send a message)
+## 发送消息 (Send a message) {: #send-a-message }
 
-在底部的 **Write a message...** 输入框中键入你的需求，按下 **Enter** 键或点击发送图标即可发送。你还可以通过回形针图标附加本地文件或素材截图。
+在底部的 **Write a message...** 输入框中输入内容，然后按 **Enter** 或点击发送按钮。您也可以使用回形针图标附加文件。
 
-智能体会以实时流式（Streaming）形式吐出思考与回答。当它执行实质性动作时——例如内省读取画布结构、创建新节点或触发调度工作流——界面上会**原地以卡片形式呈现该工具调用的每一个执行步骤**，让你对智能体的行为边界时刻保持绝对清晰透明的感知。
+智能体会实时流式传输其回复。当它执行操作（例如读取画布或运行工作流）时，您会看到该步骤内联显示在对话中，从而随时掌握它正在执行的操作。
 
-**典型生产指令范例：**
+<!-- TODO(#5095): screenshot of an in-progress response with a tool call visible -->
 
-- **“*当前画布上一共有哪些算子节点？*”** — 智能体将读取拓扑并列出节点清单及类型；
-- **“*帮我创建一个 Text Input 节点并将其连接到 Agent 节点*”** — 智能体自动在合适位置实例化节点并建立连线；
-- **“*执行当前工作流并向我汇报最终输出*”** — 智能体触发引擎计算并抓取结果摘要；
-- **“*将我 Agent 节点上的提示词修改为...*”** — 智能体直接原地修改节点属性参数；
-- **“*解释一下这条工作流的业务处理逻辑*”** — 智能体深度阅读节点拓扑与参数，输出平实易懂的功能综述。
+例如，您可以让它：
 
-!!! tip "智能体究竟是如何操控画布工作流的？"
+- **“What nodes are in my workflow?”**（我的工作流中有哪些节点？） — 它会读取画布并告诉您上面有什么
+- **“Add a Text Input node and connect it to the Agent”**（添加一个 Text Input 节点并将其连接到 Agent） — 它会为您创建节点并完成连线
+- **“Run my workflow and tell me what the output was”**（运行我的工作流并告诉我输出结果是什么） — 它会先征求您的[批准 (approval)](./approvals.md)，然后运行工作流并汇报结果
+- **“Change the prompt on my Agent node to...”**（将我的 Agent 节点上的提示词更改为……） — 它会直接更新节点参数
+- **“Explain what this workflow does”**（解释一下这个工作流是做什么的） — 它会读取您的工作流结构并给出通俗易懂的总结
 
-    Griptape Nodes 内核在后台静默运行了一个专属于宿主编辑器的 **内置 MCP 服务器 (Built-in MCP Server)**。MCP（模型上下文协议）是一套开放的工业级标准，它规范了大模型如何安全可靠地调度各种工具——在当前场景下，这些工具涵盖了画布拓扑内省、节点创建连线、参数修改与工作流执行。侧边栏智能体会自动与该内置服务建立管道通信，用户端**完全免配置、开箱即用**。
+!!! tip "智能体是如何控制我的工作流的？"
 
----
+    Griptape Nodes 随引擎一起运行了一个内置的 **MCP 服务器**。MCP（模型上下文协议，Model Context Protocol）是一项开放标准，允许 AI 模型调用工具——在这里是指用于读取画布、创建节点、运行工作流等操作的工具。智能体会研究并自动连接到该服务器，无需您进行任何配置。
 
-## 智能体模块进阶指南
+## 当预算中止回复时 (When a budget stops a reply) {: #when-a-budget-stops-a-reply }
 
-- **[多轮会话线程 (Threads)](./threads.md)** — 会话历史的持久化存储与回溯检索；
-- **[个性化与系统人设 (Personalization)](./personalization.md)** — 定制智能体的语气风格、角色设定与业务背景；
-- **[专业领域技能包 (Skills)](./skills.md)** — 为智能体注入垂直领域的工程规范与专有知识库；
-- **[外部工具拓展 (External Tools / MCP Servers)](./mcp_servers.md)** — 为智能体接入本地文件读写、网页搜索与专业 3D 软件扩展；
-- **[AI 模型提供商管理 (Providers)](./providers/index.md)** — 本地接入 Ollama、LM Studio 或企业私有大模型端点；
-- **[在工作流中编排智能体 (Using in Workflows)](./using_in_workflows.md)** — 使用画布上的 Agent 节点构建全自动复杂的 AI 智能体管线。
+如果您的组织在 Griptape Cloud 上设置了支出预算，且某次回复会超出该预算，智能体就会停止并在对话线程中显示以下提示来代替回答：
+
+> Budget stopped this reply. It was blocked by the budget "Marketing Q3".
+> Contact your Griptape administrator.
+
+智能体的回复以及它生成的图像都会计入当前打开项目的预算，以及整个组织的预算。
+
+该消息会列出阻止此次回复的每一个预算名称。请将这些名称告知您的 Griptape 管理员，管理员可以在管理仪表板 (Admin Dashboard) 的[支出与预算 (Spend & Budgets)](../../enterprise/admin_dashboard.md#spend-budgets) 页面中提高额度或解除冻结。预算中止工作流运行时的显示方式有所不同——请参阅[当预算中止运行时 (When a budget stops a run)](../editor/running_workflows.md#when-a-budget-stops-a-run)。
+
+## 后续步骤 (What's next) {: #whats-next }
+
+- [对话线程 (Threads)](./threads.md) — 对话是如何保存的以及在哪里查找它们
+- [审批确认 (Approvals)](./approvals.md) — 让智能体在运行工作流、生成图像或使用您的 MCP 工具前先征求同意
+- [个性化设置 (Personalization)](./personalization.md) — 自定义智能体的语气和上下文背景
+- [技能 (Skills)](./skills.md) — 为智能体提供额外的领域知识
+- [外部工具 (MCP Servers)](./mcp_servers.md) — 为智能体连接文件访问、网页搜索和其他外部工具
+- [模型提供商 (Providers)](./providers/index.md) — 添加 Ollama、LM Studio 或自定义端点
+- [在工作流中使用 (Using in Workflows)](./using_in_workflows.md) — 用于自动化流程的 Agent 节点

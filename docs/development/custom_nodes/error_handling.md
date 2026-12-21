@@ -1,23 +1,21 @@
-# 最佳实践与异常防御规范 (Best Practices and Error Handling)
+# 最佳实践与错误处理 (Best Practices and Error Handling) {: #best-practices-and-error-handling }
 
-本篇文档系统梳理了构建工业级生产算子的通用最佳实践：包括敏感凭证安全管理、模块导入规范、代码规范与 Lint 治理、参数载荷体积优化、健壮的防御性校验、安全日志打印以及异常兜底策略。
+生产级节点的通用最佳实践：密钥、导入、代码质量、错误处理、验证和日志记录。
 
----
+## 最佳实践 (Best Practices) {: #best-practices }
 
-## 算子开发核心原则 (Core Principles)
+### 核心原则 (Core Principles) {: #core-principles }
 
-- **命名与提示词自解释 (Descriptive names & tooltips)**：参数名称简洁清晰，悬停说明富含业务指导价值；
-- **全链路参数验证 (Robust error handling with validators)**：运行前实施前置静态与动态多维检查；
-- **单一职责原则 (Single responsibility)**：每个算子仅专注完成一件清晰自洽的业务逻辑；
-- **使用解耦请求读取 API 密钥 (Secrets via Request)**：跨进程序列化安全读取 Secrets，严禁硬编码；
-- **模块顶层规范导入 (Module-level imports)**：遵循 PEP 8 标准，严禁在函数内散落隐藏导入；
-- **计算逻辑幂等性 (Idempotent process)**：相同输入在多次重复计算下产出一致、安全无副作用。
+- **描述性的名称和工具提示 (tooltips)**
+- **结合验证器的健壮错误处理**
+- **每个节点保持单一职责**
+- **使用 `SecretsManager` 管理 API 密钥和机密信息**
+- **在模块级别导入所有依赖项**
+- **幂等的 `process` 方法**
 
----
+### 密钥管理 (Secrets Management) {: #secrets-management }
 
-## 敏感凭证与全局密钥管理 (Secrets Management)
-
-读取 API 密钥等敏感信息时，请始终统一使用 `GetSecretValueRequest` 请求，切勿直接调用私有管理器：
+使用 `GetSecretValueRequest` 读取密钥：
 
 ```python
 from griptape_nodes.retained_mode.events.secrets_events import (
@@ -32,60 +30,54 @@ class MyNode(DataNode):
     API_KEY_NAME = "MY_SERVICE_API_KEY"
 
     def _validate_api_key(self) -> str:
-        # 通过统一事件总线分发获取密钥请求
         result = GriptapeNodes.handle_request(GetSecretValueRequest(key=self.API_KEY_NAME))
         if not isinstance(result, GetSecretValueResultSuccess) or not result.value:
-            raise ValueError(f"缺少必要的环境变量或密钥凭据: {self.API_KEY_NAME}")
+            raise ValueError(f"Missing {self.API_KEY_NAME}")
         return result.value
 ```
 
-**关键设计考量：**
+**关键要点：**
 
-- 在文件模块顶层导入，严禁在局部函数内部延迟引入；
-- **为何严禁调用 `GriptapeNodes.SecretsManager()`**：当算子在独立的 Worker 子进程沙盒中运行时，管理器私有访问器会**直接拒绝并抛出异常**；而诸如密钥校验这类辅助函数同时会被进程内的 `process` 和主进程的编排校验逻辑调用。使用 `handle_request(GetSecretValueRequest(...))` 能天然安全穿透进程物理隔离边界，在两端均能稳定工作；
-- 将 `API_KEY_NAME` 抽离为类级大写常量；
-- 在使用密钥发起网络交互前，必须强制实施非空判空校验。
+- 在模块级别导入，不要在函数内部导入
+- 使用请求而非 `GriptapeNodes.SecretsManager()`。当节点在工作进程 (worker) 中执行时，管理器访问器**会被拒绝**，而像这样的辅助函数既可能从 `process`（在工作进程中）调用，也可能从验证逻辑（在编排器中）调用——因此管理器版本在一个调用方中有效，而在另一个调用方中会抛出异常。使用请求在两种环境下都正确。
+- 将 `API_KEY_NAME` 定义为类常量以保持一致性
+- 在使用密钥之前始终验证其是否存在
 
----
+### 参数载荷大小 (Parameter Payload Size) {: #parameter-payload-size }
 
-## 参数有效载荷大小控制 (Parameter Payload Size)
+参数值最终可能会完整内嵌到以下两个地方：
 
-一个参数所承载的数值最终会全量广播或内嵌至以下两个关键核心通道：
+- **保存的工作流文件。** 工作流序列化器会将唯一的参数值内联写入保存的 `.py` 文件中，且没有大小限制——无论该值持有多少 Python 状态，都会被完整写出。
+- **WebSocket 事件。** 在请求/响应事件中传输的参数值会被序列化并发送给每一个已连接的客户端（编辑器界面、MCP 服务器）。
 
-1. **工作流存盘文件 (`.json` / `.py`)**：工作流序列化器会将非默认参数值原样内联序列化至存盘文件中，**没有任何体积上限截断**——值包含多少底层字节，存盘文件就会膨胀多少；
-2. **WebSocket 实时通信通道**：流转在请求/响应事件中的参数值会被序列化并实时广播发送给**每一个当前连入的客户端**（Web 编辑器画布 UI、外部 MCP 服务端等）。
+这两条路径都不会预先检查值的大小，因此默认情况下，过大的值会同时导致保存的工作流文件膨胀，并增加发往每个已连接客户端的流量。只要节点的底层 API 允许，请通过引用（文件路径或 URL）来存储大型二进制数据（图像、音频、视频、3D 资产、模型权重），而不要直接内联原始字节。
 
-由于这两个底层通道均不对数据体积进行任何前置截断，若在参数中直接塞入大体积二进制字节（大分辨率图像、无损音频、4K 视频、3D 网格模型、权重权重张量等），将同时导致存盘文件膨胀到数百兆，并直接塞爆 WebSocket 网络帧造成编辑器前端卡死崩溃！**只要算子依赖的底层 API 允许，必须将大型二进制数据转存为文件路径或轻量 URL 引用，严禁在参数表面直接内联裸字节流**。
+`Parameter(serializable=False)`（参见[参数属性](parameters.md#parameter-attributes)）**仅涵盖第一条路径**。它会将值排除在保存的工作流文件之外——对于绝不应持久化的值（例如驱动器、文件句柄和大型临时缓冲区）来说，这是正确的选择——但它对第二条路径无效：该值仍会发送给每个已连接的客户端。WebSocket 路径没有按参数单独退出的机制，因此保持值本身足够小是你唯一可用的控制手段。在输出参数上，同一声明还会将该值保留在生成它的进程内，并在跨越工作进程边界时仅发送一个键——参见[传递无法序列化的值](passing_unserializable_values.md)。
 
-关于 `Parameter(serializable=False)`（参见 [参数核心属性](parameters.md#parameter-attributes)）：
-它**仅能控制第一条通道**（让参数不参与磁盘工作流存盘，适用于驱动句柄、已打开的文件指针和大型临时缓存），但**对第二条通道完全无效**——该参数值依然会被全量广播发送给所有前端 WebSocket 客户端！对于 WebSocket 通道，**没有任何单独的参数级关闭开关，将参数本身保持为轻量字符串是你唯一的调控手段**。
+!!! warning "保持参数值小巧"
 
-!!! warning "牢记：始终保持参数值为轻量引用"
+    `griptape.artifacts.BlobArtifact` 存储原始字节，而 `ImageArtifact` / `AudioArtifact` 都是它的子类——因此使用其中任意一种作为参数类型的节点会将完整的字节载荷发送给每个已连接的客户端，并且除非参数声明了 `serializable=False`，否则还会将其写入保存的工作流中。请改用 `ImageUrlArtifact` / `AudioUrlArtifact`（`ParameterImage` / `ParameterAudio` 辅助类会强制使用它们——参见[参数](parameters.md#parameterimage-recommended-for-image-parameters)），无论它们指向的文件有多大，都只保存一个简短的 URL 字符串。
 
-    `griptape.artifacts.BlobArtifact` 会直接持有全量裸二进制字节，而旧版的 `ImageArtifact` 与 `AudioArtifact` 都是它的直接子类——因此若在参数声明中错误使用了这些旧类型，整个大型媒体文件的全部二进制流不仅会直接在 WebSocket 中疯狂轰炸前端画布，还会把存盘文件塞爆。
-    
-    请务必采用 **`ImageUrlArtifact` / `AudioUrlArtifact`**（官方封装的 `ParameterImage` / `ParameterAudio` 快捷类已在底层强制锁定此规范——详见 [参数辅助构造类指南](parameters.md#parameterimage-recommended-for-image-parameters)）。无论背后的源素材体积多大，它们在参数中永远只占用一个极短的轻量 URL 字符串。
+    原始字节并不局限于 `BlobArtifact` 及其子类——`ThreeDArtifact` 同样持有原始字节（尽管它不会通过 WebSocket 发送其字节）。请根据参数实际持有的值大小来判断，而不是仅看其类型名称是否显得安全。
 
----
+### 导入最佳实践 (Import Best Practices) {: #import-best-practices }
 
-## 模块导入最佳实践 (Import Best Practices)
+**始终在模块级别导入依赖项，而不要在函数内部导入：**
 
-**严禁在函数或方法体内编写局部延迟导入（Lazy Import），必须统一置于模块文件顶层：**
-
-❌ **反面教材（散落隐藏导入）：**
+❌ **错误做法** - 条件/延迟导入：
 
 ```python
 def _get_image_data(self, image_artifact):
     try:
-        from PIL import Image  # 严禁这样做
+        from PIL import Image  # Don't do this
         from io import BytesIO
         img = Image.open(BytesIO(image_bytes))
 ```
 
-✅ **推荐规范（顶层标准化声明）：**
+✅ **正确做法** - 模块级别导入：
 
 ```python
-# 文件最顶层
+# At top of file
 from PIL import Image
 from io import BytesIO
 
@@ -94,93 +86,97 @@ def _get_image_data(self, image_artifact):
     img = Image.open(BytesIO(image_bytes))
 ```
 
-**工程收益：**
+**原因：**
 
-- 外部依赖一览无余，易于工程审计；
-- 杜绝每次函数调用时无谓的全局模块表检索开销；
-- 严格遵循 Python 官方 PEP 8 风格指南；
-- 在模块装载初期即可极早暴露缺少依赖的缺陷，避免运行中途突发崩溃；
-- 保障现代 IDE 与静态分析器的精准智能补全。
+- 使依赖关系清晰可见
+- 避免在整个文件中出现重复导入
+- 遵循 Python 最佳实践 (PEP 8)
+- 更容易及早捕获缺失的依赖项
+- 更好的 IDE 支持和代码补全
 
-**例外场景**：仅在接入某些纯**可选安装**的大型可选扩展库时，允许在 `process()` 中通过 `try...except ImportError` 提供温和的安装引导提示：
+**例外情况**：仅对可能未安装的真正可选依赖项使用条件导入：
 
 ```python
 def process(self) -> None:
     try:
         from huggingface_hub import HfApi
     except ImportError:
-        error_msg = "检测到未安装可选依赖 huggingface_hub，请执行 pip install huggingface_hub 进行安装"
+        error_msg = "huggingface_hub library not installed"
         self.parameter_output_values["output"] = None
         raise ImportError(error_msg)
 ```
 
----
+### 导入组织规范 (Import Organization) {: #import-organization }
 
-### 标准导入分组次序 (Import Organization)
-
-遵循官方 PEP 8 规范，按三段式分组排版，组间以单个空行分隔：
+按标准顺序组织导入，并在不同分组之间留出空行：
 
 ```python
-# 1. Python 原生标准库
+# Standard library imports
 import base64
 import logging
 from typing import Any
 
-# 2. 第三方开源依赖库
+# Third-party imports
 import requests
 from PIL import Image
 
-# 3. Griptape Nodes 核心包与本地模块
+# Local/Griptape imports
 from griptape_nodes.exe_types.core_types import Parameter, ParameterMode
 from griptape_nodes.exe_types.node_types import DataNode
 from griptape_nodes.retained_mode.griptape_nodes import GriptapeNodes
 ```
 
----
+### 第三方库的类型检查 (Type Checking for Third-Party Libraries) {: #type-checking-for-third-party-libraries }
 
-### 第三方库静态类型检查标注指南 (Type Checking for Third-Party Libraries)
+导入第三方库时，你可能会遇到类型检查错误。请根据具体情况使用恰当的 `type: ignore` 注释：
 
-在导入未提供类型存根的外部库时，可能遭遇类型检查器报错，请根据具体原因精确压制：
+#### 场景 1：库已安装但缺少类型存根 (Scenario 1: Library Installed but Missing Type Stubs) {: #scenario-1-library-installed-but-missing-type-stubs }
 
-#### 场景 1：库已本地安装，但缺失类型存根 (`type stubs`)
-
-适用于安装了但官方没有发布 `py.typed` 或 `.pyi` 的库（如 `sklearn`、`ultralytics`、`supervision`）：
+对于已安装但缺少类型注解的库（如 `sklearn`、`ultralytics`、`supervision`）：
 
 ```python
+# ✅ Library exists but has no type stubs
 from sklearn.cluster import KMeans  # type: ignore[import-untyped]
 from ultralytics import YOLO  # type: ignore[import-untyped]
 from supervision import Detections  # type: ignore[import-untyped]
 ```
 
-#### 场景 2：该库仅在运行时引入，CI 静态检查环境并未预装
+#### 场景 2：CI 类型检查环境中未安装该库 (Scenario 2: Library Not Installed in CI Type Checking Environment) {: #scenario-2-library-not-installed-in-ci-type-checking-environment }
 
-针对特殊的工业级计算扩展（如 `color-matcher` 等特定域处理库）：
+对于属于运行时依赖但未安装在 CI 类型检查环境中的库（如 `color-matcher`、专用处理库）：
 
 ```python
+# ✅ Library not installed in type checking environment
 from color_matcher import ColorMatcher  # type: ignore[reportMissingImports]
 from color_matcher.normalizations import norm_img_to_uint8  # type: ignore[reportMissingImports]
 ```
 
-| 错误类型标识 | 注释压制语法 | 适用判定标准 |
-| :--- | :--- | :--- |
-| `import-untyped` | `# type: ignore[import-untyped]` | 本地已正确安装，但上游作者未打包类型存根文件 |
-| `reportMissingImports` | `# type: ignore[reportMissingImports]` | 仅在生产运行沙盒存在，CI 静态类型扫描环境未安装 |
+#### 何时使用哪一种 (When to Use Which) {: #when-to-use-which }
 
----
+| 错误类型               | 注释                                   | 适用情况                     |
+| ---------------------- | -------------------------------------- | ---------------------------- |
+| `import-untyped`       | `# type: ignore[import-untyped]`       | 库已安装，但没有类型存根     |
+| `reportMissingImports` | `# type: ignore[reportMissingImports]` | CI 环境中未安装该库          |
 
-## 优雅控制函数参数入参数量 (Function Parameter Management)
+**通用指南：**
 
-当私有计算辅助函数的形参过多（超过 5 个）时，请使用 `dataclass` 进行结构化封装：
+- 当两者都可用时，优先使用 `import-untyped`——它更加精确
+- 当类型检查期间无法访问该库时，必须使用 `reportMissingImports`
+- 查看 CI 日志以确定你实际遇到的是哪种错误
 
-❌ **反面教材（难以维护的长参数列表）：**
+### 函数参数管理 (Function Parameter Management) {: #function-parameter-management }
+
+通过使用 `dataclass` 将函数参数数量保持在较低水平（少于 6 个）：
+
+❌ **错误做法** - 参数过多：
 
 ```python
 def process_bbox(self, x: int, y: int, width: int, height: int,
                  dilation_percent: float, img_width: int, img_height: int):
-    # 处理逻辑
+    # Process bounding box
 ```
 
-✅ **推荐规范（强类型数据载体 Dataclass）：**
+✅ **正确做法** - 使用 `dataclass`：
 
 ```python
 from dataclasses import dataclass
@@ -196,89 +192,197 @@ class BoundingBox:
     img_height: int
 
 def process_bbox(self, bbox: BoundingBox):
-    # 通过 bbox.x, bbox.y 访问，具备极佳的可读性与重构安全性
+    # Process bounding box using bbox.x, bbox.y, etc.
 ```
 
----
+**优势：**
 
-## 代码质量、Lint 检查与常见陷阱 (Code Quality)
+- 提高可读性
+- 类型安全
+- 更易于维护
+- 自文档化代码
 
-- **行尾空白清理**：清理所有行末无意义的空白字符（包括纯空行）；
-- **统一缩进**：严格采用 4 个空格缩进，严禁混入制表符 Tab；
-- **单行长度约束**：建议每行保持在 120 字符以内；
-- **杜绝滥建包骨架**：只有在真正需要对外广播包命名空间时才创建 `__init__.py`，切勿到处盲目堆砌空文件；
-- **避免将未跟踪文件残留在本地仓库**：全量 Lint/Type 检查会扫描未加入版本控制的脏文件，提交前请务必确认工作区干净。
+### 代码质量 (Code Quality) {: #code-quality }
 
-### ⚠️ 重中之重警示：`parent_container_name` 严禁与 `parent_element_name` 混淆！
+**其他代码检查 (linting) 最佳实践：**
 
-这两个属性在命名上高度形似，但其底层逻辑有着天壤之别：
-- **`parent_container_name`** 专用于 `ParameterContainer`（`ParameterList`、`ParameterDictionary`），代表**数据的物理所有权与生命周期管理**；
-- **`parent_element_name`** 专用于 `ParameterGroup`，仅用于前端面板上的**可折叠折叠框排版展示**。
+- 移除所有行（包括空行）末尾的空白字符
+- 使用一致的缩进（仅使用空格，不使用制表符 tab）
+- 尽可能将行长度保持在 120 个字符以内
+- 使用具有描述性的变量名称
+- 避免添加不必要的 Python 包脚手架。仅当你确实需要一个包（或所选打包方式需要）时才创建 `__init__.py` 文件。
 
-若错误地将 `parent_container_name` 指向了折叠组，参数会在界面上脱壳、无法被组收纳、且在**工作流保存并重新加载时被反序列化器永久丢弃静默抹除**！
+#### 提交前检查（必选） (Pre-commit checks (required)) {: #pre-commit-checks-required }
 
----
+在 `griptape-nodes` 中提交代码前，请运行格式化和检查并修复所有错误：
 
-## 工业级异常防御体系 (Production Error Handling)
+```bash
+make format
+make check/lint
+make check/types
+```
 
-### 1. 全面健壮的前置校验 (`validate_before_node_run`)
+#### 节点文档与导航 (Node docs + navigation) {: #node-docs-navigation }
 
-在算子真正触发密集计算前，拦截一切由于前置输入不齐备导致的缺陷：
+向核心节点库添加新节点时，请同时添加节点参考文档：
+
+- 在以下位置创建文档页面：`docs/nodes/<category>/<node>.md`
+- 将其添加到 `mkdocs.yml` 的对应位置：`nav -> Nodes Reference -> <Category>`
+
+#### 常见注意事项 (Common gotchas) {: #common-gotchas }
+
+- 全仓库范围的 lint/type 检查也会暴露**未跟踪 (untracked)** 文件中的问题。在运行检查或准备 PR 时，请避免在仓库中遗留未跟踪的文件夹或文件（例如复制的临时文件夹）。
+- 如果 ruff 标记了函数复杂度过高（例如 `C901`、`PLR0912`），请优先将其重构为更小的辅助函数，而不是直接抑制告警。
+- **`parent_container_name` ≠ `parent_element_name`**：这两个 `Parameter` 属性看起来很像，但用途完全不同。`parent_container_name` 用于 `ParameterContainer`（列表/字典归属关系），而 `parent_element_name` 用于 `ParameterGroup`（UI 分组）。将两者混淆会导致参数落入节点根部、跳过多次运行之间的清理逻辑，并在保存/重新加载时静默消失。有关完整区别，请参见[容器](parameters.md#containers)章节。
+
+## 生产环境错误处理 (Production Error Handling) {: #production-error-handling }
+
+### 编写错误消息 (Writing Error Messages) {: #writing-error-messages }
+
+当节点执行失败时，编辑器会在你的消息旁显示节点名称和异常类型。
+请面向创作者（艺术家）编写错误消息，并省略编辑器已经显示的内容：
+
+- **不要以节点名称开头。** 编辑器知道是哪个节点失败了。引擎会替你移除开头的 `"{self.name}: "`，但新代码不应再添加它。
+- **说明出了什么问题以及如何解决。** “编辑需要图像。请将图像连接到‘Input Image’。”比“无效输入。”更好。
+- **不要将服务商的响应直接粘贴到消息中。** 转储的字典会掩盖真正的错误原因。请改用 `NodeError` 将其作为附件附上（如下所述）。
+
+❌ **错误做法** - 带有名称前缀和转储的响应：
+
+```python
+raise RuntimeError(f"{self.name}: Processing failed.\n\nFull API response:\n{response_json}")
+```
+
+✅ **正确做法** - 使用 `NodeError`，在消息中写明原因并附上其余信息：
+
+```python
+from griptape_nodes.exe_types.core_types import NodeError, NodeErrorLink
+
+raise NodeError(
+    f"Processing failed: {response_json['status_detail']['details']}",
+    fields={"generation_id": response_json["generation_id"]},
+    response=response_json,
+)
+```
+
+`NodeError` 接收三个可选的关键字参数。编辑器会在错误面板的不同区域分别展示它们：
+
+| 参数       | 用途                                                                                                     | 限制                                                                                                         |
+| ---------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `fields`   | 用户向技术支持反馈时可能需要引用的带标签值，例如请求 ID。                                                | 文本或数字值。                                                                                               |
+| `response` | 服务商的响应正文，以便在需要时查看详细信息。                                                             | 仅限正文，绝不包含请求头/响应头。超过 16 KB 时，长字符串会被截断。如果仍然过大或不是 JSON，则会被丢弃。      |
+| `links`    | 解释失败原因的 `NodeErrorLink(label=..., url=...)` 页面，或用户在编辑器中可以修复该问题的位置。           | 最多 3 个。支持 `http`、`https` 或指向编辑器内部位置的 `#`。标签最长 80 个字符。                             |
+
+```python
+raise NodeError(
+    "Image format 'image/heic' is not supported.",
+    links=[
+        NodeErrorLink(
+            label="Supported image formats",
+            url="https://github.com/griptape-ai/griptape-nodes-library-standard/blob/main/docs/nodes/image/LoadImage.md",
+        )
+    ],
+)
+```
+
+任何超出限制的内容都会被丢弃，而错误消息的其余部分仍会正常送达编辑器。当节点在工作进程 (worker) 中运行时，`NodeError` 的工作方式完全相同。其他异常类型依然有效，其消息和类型也会正常显示，但编辑器仅从 `NodeError` 中读取 `fields`、`response` 和 `links`。
+
+#### 服务商调用辅助方法 (Helpers for provider calls) {: #helpers-for-provider-calls }
+
+`NodeError` 为所有服务商调用共有的每种失败情形提供了构造方法。请使用它们，而不要自己编写辅助函数：
+
+| 辅助方法                                               | 适用场景                                                                       |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `NodeError.from_missing_secret(name, key_url=...)`     | API 密钥未设置。会生成指向“设置 (Settings)”中对应密钥的链接。                  |
+| `NodeError.from_http_response(response, provider=...)` | 返回了节点无法使用的响应。接收 `requests` 或 `httpx` 的响应对象。              |
+| `NodeError.from_request_exception(e, provider=...)`    | 调用抛出异常。可处理带有响应的异常、超时以及连接失败。                         |
+| `NodeErrorLink.from_secret(name, label)`               | 当你自行编写错误消息，并希望附上“在设置中打开此密钥”的链接时使用。             |
 
 ```python
 def validate_before_node_run(self) -> list[Exception] | None:
-    """在节点运行前执行深度参数静态校验。"""
+    if not self._api_key():
+        return [NodeError.from_missing_secret("ACME_API_KEY", key_url="https://acme.example/keys")]
+    return None
+
+
+try:
+    response = requests.post(url, json=payload, timeout=60)
+    response.raise_for_status()
+except requests.RequestException as e:
+    raise NodeError.from_request_exception(e, provider="Acme", secret_name="ACME_API_KEY") from e
+```
+
+`from_http_response` 会将状态码、请求 ID（来自响应头或正文）和错误代码提取到 `fields` 中，并将 JSON 正文（或非 JSON 正文的开头文本）作为 `response` 附上。当正文中包含服务商自身的错误说明（包括验证问题列表）时，将使用该说明作为错误消息；否则使用针对该状态码的简明描述语句。对于 401 或 403 状态码，会提示密钥被拒绝，并在提供了 `secret_name` 时附上“Update the API key”链接。对于用户可能需要引用的任何其他信息，可通过 `fields={"job_id": ...}` 传入。如果 2xx 响应的正文不是 JSON，也请对其调用 `from_http_response`，以免它被误报为连接失败。
+
+#### 常见失败情形 (Common failures) {: #common-failures }
+
+- **服务调用抛出异常。** 捕获 SDK 自身的异常并通过 `raise NodeError(...) from e` 重新抛出。`from e` 会在日志中保留原始回溯信息 (traceback)。使用服务商的错误说明作为消息，并将状态码和请求 ID 放入 `fields`。
+- **缺少必需的 API 密钥。** 在 `validate_before_node_run` 中进行检查，以便节点在开始运行前就快速失败。指明具体的密钥名称，并提示用户在 **Settings → API Keys & Secrets** 中添加。验证异常也可以是 `NodeError`，因此它可以携带链接。以 `#` 开头的链接会打开编辑器内部的位置，让用户能够直接跳转到对应密钥：`NodeErrorLink(label="Add the API key", url=f"#settings-secrets?filter={quote(API_KEY_NAME)}")`（其中 `quote` 导入自 `urllib.parse`）。编辑器会决定允许打开哪些 `#` 链接，并且只会跳转至导航位置，绝不会执行任何修改操作。
+- **轮询超时放弃。** 说明节点等待了多长时间以及接下来该怎么做。将任务 ID 或生成 ID 放入 `fields`，以便用户稍后查询。
+- **响应中包含图像数据。** 原样附上即可。超过 16 KB 的响应会被引擎自动压缩：base64 数据会替换为数据长度，超过 2000 个字符的字符串会被截断。只有在压缩后仍然过大时才会被丢弃。
+- **用户点击了“Stop”。** 这不是错误失败，因此不要将其报告为失败。不要捕获 `asyncio.CancelledError` 或 `BaseException`。使用 `except Exception` 可以让取消信号正常传递。
+
+要在编辑器中直观查看每种失败的效果，请将 [example_node_error_node.py](example_node_error_node.py) 复制到你的沙盒节点库文件夹中，将该节点添加到工作流，选择一个“Failure”选项并运行。它涵盖了失败的服务商任务、被拒绝的 HTTP 请求、不支持的输入、缺失的 API 密钥、普通的 `KeyError` 以及参数验证问题。
+
+### 全面验证 (Comprehensive Validation) {: #comprehensive-validation }
+
+使用 `validate_before_node_run()` 进行复杂验证：
+
+```python
+def validate_before_node_run(self) -> list[Exception] | None:
+    """Validate parameters before running the node."""
     exceptions = []
 
     model = self.get_parameter_value("model")
     if model == "advanced":
         images = self.get_parameter_list_value("images") or []
         if len(images) > MAX_IMAGES:
-            exceptions.append(ValueError(f"{self.name}: 当前模式允许最多接入 {MAX_IMAGES} 张图片，当前接入了 {len(images)} 张"))
+            exceptions.append(ValueError(f"Maximum {MAX_IMAGES} images allowed, got {len(images)}"))
 
     return exceptions if exceptions else None
 ```
 
-### 2. 拓扑连线契约校验范式 (Connection Validation)
+### 连接验证模式 (Connection Validation Patterns) {: #connection-validation-patterns }
 
-针对需要强依赖多条控制连线的复合算子（例如循环迭代节点）：
+对于具有多项连接要求的复杂节点：
 
 ```python
 def _validate_iterative_connections(self) -> list[Exception]:
-    """校验执行循环所需的成对拓扑连线是否全部就绪。"""
+    """Validate that all required connections are properly established."""
     errors = []
     node_type = self._get_base_node_type_name()
 
-    # 检查循环体单步控制流连线
+    # Check if exec_out has outgoing connections
     if not _outgoing_connection_exists(self.name, self.exec_out.name):
         errors.append(
             Exception(
-                f"{self.name}: 缺少来自 'On Each Item' 的必要控制流输出连线。"
-                f"【必须采取的修复操作】：请将 {node_type} Start 节点的输出连线拉至循环体内部的首个处理节点上。"
+                "Missing required connection from 'On Each Item'. "
+                f"REQUIRED ACTION: Connect {node_type} Start to interior loop nodes. "
+                "The start node must connect to other nodes to execute the loop body."
             )
         )
 
-    # 检查是否与配对的循环终止节点绑定
+    # Check if loop has outgoing connection to End
     if self.end_node is None:
         errors.append(
             Exception(
-                f"{self.name}: 缺少循环配对绑定连线。"
-                f"【必须采取的修复操作】：请将 {node_type} Start 的 'Loop End Node' 端口连接至对应的 {node_type} End 节点。"
+                "Missing required tethering connection. "
+                f"REQUIRED ACTION: Connect {node_type} Start 'Loop End Node' to {node_type} End 'Loop Start Node'. "
+                "This establishes the explicit relationship between start and end nodes."
             )
         )
 
     return errors
 ```
 
-**核心准则**：错误报错不仅要指明“什么地方坏了”，更要**向用户提供明确、手把手可执行的操作引导**。
+**最佳实践**：提供详细且可操作的错误消息，准确告知用户缺少哪些连接以及如何修复。编辑器会将返回的每个异常单独列在一行中，因此请针对每个问题分别返回一个异常，而不要将多个问题拼接成一条消息。
 
-### 3. 安全默认值兜底范式 (Safe Defaults Pattern)
+### 安全默认值模式 (Safe Defaults Pattern) {: #safe-defaults-pattern }
 
-在发生任何预期外崩溃抛出异常前，必须无条件将所有输出端口赋予安全、中性的初始默认值，防止下游连线节点接收到上一轮计算残留的“脏数据”：
+在抛出异常之前始终设置安全默认值：
 
 ```python
 def _set_safe_defaults(self) -> None:
-    """为所有输出端口重置安全兜底值。"""
+    """Set safe default values for all outputs."""
     self.parameter_output_values["result"] = None
     self.parameter_output_values["status"] = "error"
     self.parameter_output_values["count"] = 0
@@ -286,21 +390,38 @@ def _set_safe_defaults(self) -> None:
 
 def process(self) -> None:
     try:
+        # Processing logic
         result = process_data()
         self.parameter_output_values["result"] = result
     except Exception as e:
-        # 抛出异常前执行兜底重置
         self._set_safe_defaults()
-        raise RuntimeError(f"数据计算失败: {str(e)}") from e
+        raise RuntimeError(f"Processing failed: {str(e)}") from e
 ```
 
----
+### URL 构建 (URL Construction) {: #url-construction }
 
-## 生产级日志安全与脱敏规范 (Logging Best Practices)
+使用 `urllib.parse.urljoin()` 安全地构建 URL：
 
-### 1. 防御性日志包装器 (Safe Logging)
+```python
+from urllib.parse import urljoin
+import os
 
-防止日志组件因格式化异常反客为主打断节点正常算力：
+
+def __init__(self, **kwargs):
+    super().__init__(**kwargs)
+
+    # Safe URL construction
+    base = os.getenv("API_BASE_URL", "https://api.example.com")
+    base_slash = base if base.endswith("/") else base + "/"
+    api_base = urljoin(base_slash, "api/")
+    self._endpoint = urljoin(api_base, "v1/process/")
+```
+
+## 日志记录最佳实践 (Logging Best Practices) {: #logging-best-practices }
+
+### 安全日志模式 (Safe Logging Pattern) {: #safe-logging-pattern }
+
+防止日志记录失败中断节点的正常执行：
 
 ```python
 from contextlib import suppress
@@ -310,14 +431,14 @@ logger = logging.getLogger(__name__)
 
 
 def _log(self, message: str) -> None:
-    """使用静默上下文保护日志输出，防止日志打印异常中断主流程。"""
+    """Safe logging with exception suppression."""
     with suppress(Exception):
         logger.info(message)
 ```
 
-### 2. 敏感数据与巨型载荷自动脱敏 (Request Sanitization)
+### 请求数据脱敏 (Request Sanitization) {: #request-sanitization }
 
-向日志输出请求报文时，必须自动裁剪长文本提示词并**剥离庞大的 Base64 字节流**：
+在日志中对敏感数据进行脱敏处理：
 
 ```python
 from copy import deepcopy
@@ -327,23 +448,23 @@ PROMPT_TRUNCATE_LENGTH = 100
 
 
 def _log_request(self, payload: dict[str, Any]) -> None:
-    """安全记录请求载荷，脱敏敏感字段并截断巨幅载荷。"""
+    """Log request with sanitized sensitive data."""
     with suppress(Exception):
         sanitized_payload = deepcopy(payload)
 
-        # 截断过长 Prompt 避免日志刷屏
+        # Truncate long prompts
         prompt = sanitized_payload.get("prompt", "")
         if len(prompt) > PROMPT_TRUNCATE_LENGTH:
             sanitized_payload["prompt"] = prompt[:PROMPT_TRUNCATE_LENGTH] + "..."
 
-        # 脱敏并精简 Base64 图像流
+        # Redact base64 image data
         if "image" in sanitized_payload:
             image_data = sanitized_payload["image"]
             if isinstance(image_data, str) and image_data.startswith("data:image/"):
                 parts = image_data.split(",", 1)
                 header = parts[0] if parts else "data:image/"
                 b64_len = len(parts[1]) if len(parts) > 1 else 0
-                sanitized_payload["image"] = f"{header},<base64 字节流已自动脱敏，长度={b64_len}>"
+                sanitized_payload["image"] = f"{header},<base64 data length={b64_len}>"
 
-        self._log(f"发出的请求载荷摘要: {json.dumps(sanitized_payload, indent=2, ensure_ascii=False)}")
+        self._log(f"Request: {json.dumps(sanitized_payload, indent=2)}")
 ```

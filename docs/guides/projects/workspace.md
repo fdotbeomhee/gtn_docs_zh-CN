@@ -30,7 +30,7 @@
 
 ---
 
-## 工作空间路径裁决决策流 (Workspace resolution)
+## 工作空间路径裁决决策流 (Workspace resolution) {: #workspace-resolution }
 
 当加载一个工程时，其工作空间物理根目录由以下来源严格按照**优先级由高到低**依次裁决——首个提供有效值的来源直接胜出判定：
 
@@ -45,7 +45,7 @@
 
 ---
 
-## 按工程独立映射本地工作空间 (`project_workspaces`)
+## 按工程独立映射本地工作空间 (`project_workspaces`) {: #per-project-workspace-overrides }
 
 在多人协作网络中，主工程配置文件通常存放在 NAS 集中存储上。创作者可以在本机的用户全局配置中利用 `project_workspaces` 将远端工程映射到本机的私有本地 SSD 上：
 
@@ -104,7 +104,7 @@ workspace_dir:
 
 ---
 
-## 相对路径的底层解析裁决规则 (How paths resolve)
+## 相对路径的底层解析裁决规则 (How paths resolve) {: #how-paths-resolve }
 
 - **工作流内部的相对路径**：工作流中的所有相对文件路径、宏解析产物，均基于**工作空间目录 (Workspace Directory)** 进行解析。若你的工作空间为 `/Users/you/workspace/`，场景宏解出的相对路径为 `outputs/render_001.png`，最终的绝对磁盘地址即为 `/Users/you/workspace/outputs/render_001.png`。
 - **工程 YAML 内部书写的相对路径**：工程 YAML 文件中书写的相对路径（例如 `workspace_dir: ./workspace` 或 `parent_project_path`），始终基于**工程 YAML 文件本身所在的物理文件夹**解析。

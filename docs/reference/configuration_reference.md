@@ -15,7 +15,7 @@
 | `static_files_directory` | string | `"staticfiles"` | `GTN_CONFIG_STATIC_FILES_DIRECTORY` | 静态文件资源目录路径，相对于工作区目录解析。 |
 | `sandbox_library_directory` | string | `"sandbox_library"` | `GTN_CONFIG_SANDBOX_LIBRARY_DIRECTORY` | 沙盒算子库目录路径（在算子开发调试阶段极为有用）。相对路径基于工作区目录解析，绝对路径按原样使用。 |
 | `libraries_directory` | string | `"libraries"` | `GTN_CONFIG_LIBRARIES_DIRECTORY` | 下载的外部算子库存储目录。引擎启动时将递归扫描发现其中的所有 `griptape_nodes_library.json` 清单文件。相对路径基于工作区目录解析，绝对路径按原样使用。项目模板可通过 `libraries_dir` 字段（支持沿父级项目继承）覆写此位置，优先级高于本设置，使得子项目能够直接共享父项目的算子库安装目录。 |
-| `ffmpeg_directory` | string | `""` | `GTN_CONFIG_FFMPEG_DIRECTORY` | 引擎首次使用时自动下载的 ffmpeg/ffprobe 二进制文件所在的绝对路径。与其他目录设置不同，此路径绝不会相对于工作区解析：ffmpeg 缓存归属于整台物理机而非特定工作区，由所有工作区和项目全局共享。传入相对路径将被忽略并输出警告。缺省（默认）为 `<XDG_DATA_HOME>/griptape_nodes/ffmpeg`。如需使用系统自带二进制，请将其指向包含 `bin/<platform>/` 结构的目录（内含 ffmpeg、ffprobe 以及一个空的 `installed.crumb` 标记文件——static-ffmpeg 将该标记视为安装完成的凭证，若缺失将重新覆盖下载）。 |
+| `ffmpeg_directory` | string | `""` | `GTN_CONFIG_FFMPEG_DIRECTORY` | 引擎首次使用时自动下载的 ffmpeg/ffprobe 二进制文件所在的绝对路径。与其他目录设置不同，此路径绝不会相对于工作区解析：ffmpeg 缓存归属于整台物理机而非特定工作区，由所有工作区和项目全局共享。暂不支持在项目或工作区配置文件中设置；请在用户配置中或作为环境变量设置。传入相对路径将被忽略并输出警告。缺省（默认）表示引擎数据目录中的 `ffmpeg` 文件夹：`<XDG_DATA_HOME>/griptape_nodes`，或者设置了 `GTN_ENGINE_DATA_DIR` 时的对应路径。运行的 ffmpeg 优先级：在此处提供的二进制文件优先，其次是 `PATH` 中的 ffmpeg 和 ffprobe，最后才是下载到此目录的文件。保持为空绝不会覆盖 `PATH`。如需提供自定义二进制文件，请设置此项并将 ffmpeg、ffprobe 以及一个空的 `installed.crumb` 标记文件放入其 `bin/<platform>/` 文件夹中；static-ffmpeg 将该标记视为安装完成的凭证。 |
 | `synced_workflows_directory` | string | `"synced_workflows"` | `GTN_CONFIG_SYNCED_WORKFLOWS_DIRECTORY` | 同步工作流存储目录路径，相对于工作区目录解析。 |
 | `enable_workspace_file_watching` | boolean | `true` | `GTN_CONFIG_ENABLE_WORKSPACE_FILE_WATCHING` | 是否针对同步工作流目录启用文件热监控。 |
 
@@ -110,8 +110,9 @@ Model Context Protocol (MCP) 服务器配置项。
 | 配置项 | 数据类型 | 默认值 | 环境变量 | 功能描述 |
 | :--- | :--- | :--- | :--- | :--- |
 | `artifacts` | object | `{}` | `GTN_CONFIG_ARTIFACTS__<KEY>` | 控制如何为图像及其他多媒体文件生成预览图的扩展字典配置。 |
+| `image_processing_backend` | `pillow`, `openimageio` 之一 | `"pillow"` | `GTN_CONFIG_IMAGE_PROCESSING_BACKEND` | 引擎用于生成图像缩略图和预览图的库。默认值为 `'pillow'`。`'openimageio'` 能保留更高的位深并读取更多格式；当未安装 OpenImageIO 或取值不是这两者之一时，引擎会记录警告并使用 Pillow。重启引擎后生效。 |
 
-## 智能体配置 (Agent)
+## 智能体配置 (Agent) {: #agent }
 
 智能体行为与系统提示词规范。
 
@@ -119,12 +120,15 @@ Model Context Protocol (MCP) 服务器配置项。
 | :--- | :--- | :--- | :--- | :--- |
 | `agent.system_prompt` | string | `""` | `GTN_CONFIG_AGENT__SYSTEM_PROMPT` | 追加至智能体内置系统提示词后方的补充指令文本。用于定制化语气人设、全局偏好范式或特定业务领域上下文。 |
 
-## 算子库管理 (Libraries)
+## 算子库管理 (Libraries) {: #libraries }
 
 算子库生命周期、依赖自动安装与加载性能配置。
 
 | 配置项 | 数据类型 | 默认值 | 环境变量 | 功能描述 |
 | :--- | :--- | :--- | :--- | :--- |
+| `library.provisioned_by` | `engine`, `environment` 之一 | `"engine"` | `GTN_CONFIG_LIBRARY__PROVISIONED_BY` | 负责提供算子库及其 Python 依赖项的主体。`'engine'`（默认值）由引擎下载算子库、为每个库构建虚拟环境并安装其依赖项。`'environment'` 适用于在其他工具已准备好的环境中启动的引擎：引擎仅加载 `GTN_LIBRARY_PATHS` 环境变量中列出的算子库，绝不构建虚拟环境，绝不下载、更新或安装算子库，并将所有其他已配置的算子库（`libraries_to_register` 条目，以及在 `library.sandbox_enabled` 不为 true 时的沙盒库）标记为环境未提供。此时算子库依赖关系仅由环境提供的库来满足。任何其他取值都会被视为 `'environment'` 并报错，因此拼写错误的值绝不会触发下载或构建。 |
+| `library.environments_directory` | string | `null` | `GTN_CONFIG_LIBRARY__ENVIRONMENTS_DIRECTORY` | 按路径注册的算子库（`libraries_to_register`、`GTN_LIBRARY_PATHS`、**Add Library**）的 Python 环境所在的文件夹。每个算子库都会在其中拥有自己的子文件夹（以库名称加上由其位置派生的简短代码命名），用于存放其 `.venv` 和 `.venv-exec`。未设置（默认值）时，将它们保存在算子库的 `griptape_nodes_library.json` 旁边，或者在该文件夹为只读时（仅限 macOS 和 Linux）保存在引擎数据目录的 `library_environments` 文件夹中。按包名安装的算子库不受影响。相对路径基于工作区目录解析。重启引擎后生效。已在旧位置构建的环境会留在原处，重置（Reset）算子库也不会将其移除；不再需要时请自行手动删除。 |
+| `library.sandbox_enabled` | boolean | `null` | `GTN_CONFIG_LIBRARY__SANDBOX_ENABLED` | 是否扫描并加载沙盒算子库（`sandbox_library_directory`）以及是否允许添加沙盒节点。未设置（默认值）表示当 `library.provisioned_by` 为 `'engine'` 时开启，为 `'environment'` 时关闭。设为 `True` 时在两种模式下均开启：在 `environment` 模式下不会为其构建虚拟环境，因此其节点导入的所有内容必须已存在于环境中，且环境未提供的所有其他算子库仍会被拒绝。设为 `False` 时在两种模式下均关闭。 |
 | `library.dependency_install_behavior` | `always`, `never` 之一 | `"always"` | `GTN_CONFIG_LIBRARY__DEPENDENCY_INSTALL_BEHAVIOR` | 算子库清单中声明的 pip 依赖自动安装策略。`'always'` 在注册时全自动下载并构建安装；`'never'` 跳过安装，若缺少依赖则将库标记为降级状态 (degraded)。 |
 | `library.lazy_node_loading` | boolean | `true` | `GTN_CONFIG_LIBRARY__LAZY_NODE_LOADING` | 算子延迟按需加载开关。设为 `True`（默认）时，算子的 Python 模块仅在首次创建其实例或反射内省时才被动态 import 引入，可大幅提升庞大算子库的引擎启动速度；代价是语法错误的算子只有在拖入画布时才报错。设为 `False` 时，引擎在启动阶段即全量预加载所有算子类，能及早暴露导入缺陷。沙盒开发库不受此限制，始终采用即时加载。 |
 | `library.minimum_release_age` | number | `0.0` | `GTN_CONFIG_LIBRARY__MINIMUM_RELEASE_AGE` | 应用算子库更新前目标 Release 版本的最小“冷却等待时长”（小时）。默认 0 表示一旦上游发布立刻生效。大于 0 时，引擎将推迟更新，直到目标提交已发布满该时长，防御因误发恶意版本或存在重大缺陷而被未审撤回。 |

@@ -1,125 +1,129 @@
-# 多媒体查看器与交互式编辑器 (Media Viewers and Editors)
+# 媒体查看器与编辑器 (Media Viewers and Editors) {: #media-viewers-and-editors }
 
-当算子节点的参数承载图像、视频、音频切片、3D 资产或高斯泼溅 (Gaussian Splat) 时，Griptape Nodes 编辑器会自动将原本枯燥的纯文本框替换为针对该多媒体格式量身定制的**专业富媒体查看器**。
+每当参数携带图像、视频、音频片段、3D 模型或高斯泼溅 (Gaussian splat) 数据时，编辑器都会将其替换为专为该媒体类型构建的查看器，而不是显示纯文本输入框。其中一些查看器同时也是编辑器——您无需离开画布即可绘制遮罩、裁剪画面或合成图层。本页将逐一介绍这些工具：它们出现在哪里、如何打开它们，以及打开后可以进行哪些操作。
 
-更为强大的是：其中许多查看器本身就是**内置的微型创意编辑器**——创作者无需切出软件打开第三方修图工具，即可直接在画布上完成手绘蒙版遮罩、裁剪画幅比例、帧对齐比对乃至多图层合成。
+使用哪种查看器取决于参数的类型：
 
-系统呈现何种查看器严格由参数声明的数据类型决定：
+| 参数类型                               | 查看器                                                        |
+| -------------------------------------- | ------------------------------------------------------------- |
+| `ImageArtifact` / `ImageUrlArtifact`   | [图像查看器](#viewing-an-image-and-its-right-click-actions)   |
+| `VideoArtifact` / `VideoUrlArtifact`   | [视频播放器](#playing-and-comparing-video)                    |
+| `AudioArtifact` / `AudioUrlArtifact`   | [音频播放器](#playing-audio)                                  |
+| `ThreeDArtifact` / `ThreeDUrlArtifact` | [3D 模型查看器](#viewing-3d-models)                           |
+| `SplatArtifact` / `SplatUrlArtifact`   | [高斯泼溅查看器](#viewing-gaussian-splats)                    |
 
-| 参数底层强类型 | 激活呈现的富媒体组件 |
-| :--- | :--- |
-| `ImageArtifact` / `ImageUrlArtifact` | [高分辨率图像查看器与右键菜单](#viewing-an-image-and-its-right-click-actions) |
-| `VideoArtifact` / `VideoUrlArtifact` | [逐帧精确视频播放器与对比器](#playing-and-comparing-video) |
-| `AudioArtifact` / `AudioUrlArtifact` | [波形音频播放器与录音机](#playing-audio) |
-| `ThreeDArtifact` / `ThreeDUrlArtifact` | [交互式 3D 模型空间查看器](#viewing-3d-models) |
-| `SplatArtifact` / `SplatUrlArtifact` | [3D 高斯泼溅 (Gaussian Splat) 渲染视口](#viewing-gaussian-splats) |
+对比滑块（图像和视频）并不是独立的参数类型——当某个节点通过单个参数暴露两个媒体值时，就会将该参数设为对比显示模式。（面向节点作者：完整的类型与控件映射关系记录在[参数 UI 参考 (Parameter UI Reference)](../../development/custom_nodes/parameter_ui_reference.md) 中。）
 
-> **提示**：图像对比与视频对比视口并非独立数据类型——当某个算子节点通过单一参数同时暴露出两项媒体数据时，编辑器会自动将其升格为对比滑块视图。
+查看器上方显示哪些附加按钮（裁剪、遮罩、采集等）取决于节点作者在该参数上设置的选项。这无需您自行配置——它已内置在节点定义中——但这解释了为什么同一个图像参数在某个节点上显示裁剪图标，而在另一个节点上却显示遮罩图标。
 
----
+## 查看图像及其右键菜单操作 (Viewing an image and its right-click actions) {: #viewing-an-image-and-its-right-click-actions }
 
-## 图像查看器与右键快捷交互 (Image Viewer) {: #viewing-an-image-and-its-right-click-actions }
+图像参数通过标准图像查看器显示：上方是缩略图，下方显示图像的名称、尺寸和文件大小。将鼠标悬停在缩略图上会显示一个展开按钮，点击即可在灯箱 (lightbox) 中全屏打开该图像；按 **Escape** 或点击图像外部区域即可关闭。
 
-图像参数默认渲染为带有文件名、分辨率像素规格与文件体积的清晰缩略图。鼠标悬停时会浮现展开按钮，点击可在全屏 Lightbox 灯箱中查看高保真原图（按下 `Escape` 键退出）。
+右键点击任意图像（无论是节点中的缩略图，还是灯箱中放大的图像）都会打开包含以下操作的上下文菜单：
 
-在缩略图或灯箱中点击鼠标右键，可唤起快捷菜单：
+- **Copy image** — 将全分辨率图像以 PNG 格式复制到系统剪贴板（如果源图像是其他格式，会先重新编码为 PNG）。
+- **Copy image URL** — 将图像的 URL 作为文本复制。
+- **Save image** — 将全分辨率图像下载到磁盘。
+- **Make thumbnail** — 将此图像设置为当前工作流的标题缩略图，即显示在工作流浏览器中的封面图。这会立即更新工作流已保存的元数据。
 
-- **Copy image (复制图像)**：自动将全分辨率图像以 PNG 格式复制到操作系统剪贴板（即便源文件是其他格式，系统也会自动保真转码）；
-- **Copy image URL (复制图像 URL)**：复制该静态资源的本地或网络访问链接；
-- **Save image (保存图像)**：将全分辨率原始图像文件一键下载保存至本地磁盘；
-- **Make thumbnail (设为工作流封面)**：将该图一键设定为当前工作流在工程浏览器中呈现的主封面缩略图，立即持久化保存进工作流元数据中。
+<!-- screenshot (#5166): right-click context menu open on an image node, showing Copy image / Copy image URL / Save image / Make thumbnail -->
 
----
+## 使用滑块对比两张图像 (Comparing two images with a slider) {: #comparing-two-images-with-a-slider }
 
-## 双图滑动对比器 (Comparing Two Images)
+当节点通过单个对比参数暴露一对图像时，编辑器会将它们渲染为一张带有可拖曳垂直分隔线的图像：分隔线左侧是第一张图像，右侧是第二张图像。在对比区域内移动鼠标即可滑动分隔线。
 
-当节点暴露出成对的图像参数时，编辑器会将其合并为一个带有**垂直可拖拽分割线**的对比画布：
-- 分割线左侧呈现第一张图，右侧呈现第二张图；
-- 移动鼠标左右滑动滑块，即可极为直观地审查去噪前后、超分放大前后或风格迁移前后的细微像素质感差异；
-- 支持点击全屏展开对比。
+悬停鼠标会显示展开按钮，点击可全屏打开相同的对比视图，两侧分别标有各自的文件名。按 Escape 即可关闭。
 
----
+<!-- screenshot (#5166): image compare slider mid-drag, divider partway across the frame -->
 
-## 图像裁剪编辑器 (Cropping an Image)
+## 裁剪图像 (Cropping an image) {: #cropping-an-image }
 
-带有裁剪能力的图像参数右上角会显示裁剪小图标，点击即可唤起裁剪模态框：
+部分图像参数带有裁剪按钮（缩略图上方的裁剪图标），点击即可打开裁剪编辑器。在编辑器内部，拖曳覆盖层上的控制柄即可调整裁剪区域的大小，或者使用以下控制项：
 
-- **自由手柄拖拽**：在画面上直接拖拽八向手柄框定裁剪区域；
-- **常用画幅比例预设 (Aspect Ratio)**：一键锁定 `Square (1:1)`、`16:9`、`3:2`、`4:3`、`9:16`、`2:3`、`3:4` 等影视与海报标准比例；
-- **缩放与旋转**：支持 10%–300% 平滑缩放，以及 -180° 至 180° 自由旋转角度矫正；
-- **非破坏性参数落盘**：点击 **Accept & Save** 时，系统**不会破坏性生成新的死图片文件**，而是将 Crop 几何矩阵（偏移、宽高、旋转）作为轻量参数写入节点，由节点在实际计算时按需渲染；点击 **Cancel** 随时放弃修改。
+- **Reset All** — 将裁剪区域重置为整张图像。
+- **宽高比预设 (Aspect ratio presets)** — Square、16:9、3:2、4:3、9:16、2:3、3:4。
+- **Zoom** — 10–300%，以闪烁的虚线覆盖层预览。
+- **Rotation** — -180° 至 180°，带有指示正上方向的箭头指示器。
+- **Crop Details** — 当前的 left/top/width/height 像素值。
 
----
+**Accept & Save** 会将裁剪信息作为参数值（left、top、width、height、zoom、rotation）写入节点，而不是将其直接烘焙成新的图像文件——由节点自身在运行时负责应用裁剪。**Cancel** 则会丢弃您的更改。
 
-## 局部手绘蒙版遮罩 (Painting a Mask)
+<!-- screenshot (#5166): crop modal with drag handles on an image and the aspect-ratio preset buttons visible in the sidebar -->
 
-支持蒙版编辑的图像节点会呈现遮罩图标，点击唤出专属的 Paint Mask 绘图视口。创作者可以直接在参考图上方图层上挥毫绘制：
+## 绘制遮罩 (Painting a mask) {: #painting-a-mask }
 
-- **Brush (画笔)**：绘制纯白（代表保留/露出的前景）；**Erase (橡皮擦)**：绘制纯黑（代表透明/扣除的背景）；
-- **笔刷尺寸与羽化边缘**：通过滑动条或快捷键 `[` 与 `]` 快速调节画笔粗细与柔边羽化 (Blur) 半径；
-- **视图切换**：在纯黑白单色灰度遮罩图与应用了 Alpha 透明度的合成效果图之间一键切换；
-- **高阶工具**：**Invert Mask**（一键黑白反转反选遮罩）、**Flood Fill**（全图油漆桶快速填充）、**Reset Mask**（一键重置恢复图像原生通道）；
-- 按住 `Alt` 键拖拽鼠标平移画布，按住 `Alt` 滚动滚轮快速缩放。
+启用了遮罩编辑功能的图像参数会显示一个遮罩图标；点击它会打开 Paint Mask（绘制遮罩）编辑器。您可以直接在覆盖于源图像之上的画布上进行绘制：
 
----
+- **Brush** 绘制白色（显示区域）；**Erase** 绘制黑色（遮挡区域）。
+- **Brush Size** 和 **Blur** 滑块控制笔触宽度和羽化柔边。按 `[` 和 `]` 键也可以在不触碰滑块的情况下快速调整画笔大小。
+- **Show Mask / Show Composite** 在原始灰度遮罩与将遮罩作为透明度应用后的图像之间切换显示。
+- **Invert Mask** 反转整个遮罩的黑白颜色。
+- **Reset Mask** 将遮罩恢复为图像原始的 Alpha 通道。
+- **Flood Fill** 使用当前工具的颜色填充整个遮罩。
+- 按住 **Alt** 并拖曳可平移视图，或按住 **Alt**+滚轮滚动进行缩放；画布上方还设有专用的缩放按钮和重置视图按钮。
 
-## Image Bash：专业级多图层画布合成工具
+点击 **Apply** 保存的内容取决于该参数当前持有的内容：如果是普通图像，绘制操作会编辑该图像的 Alpha 通道并保存一张带有透明度的新图像；如果该参数已经与一个独立的遮罩配对，绘制操作则会改为编辑该遮罩并将其保存为独立的灰度文件，同时保持源图像不变。
 
-**Image Bash** 是 Griptape Nodes 内置的高性能多图层混合合成工作室。它专为从多张素材拼贴、草图涂鸦底稿再送入 Stable Diffusion 或 ControlNet 的概念构图流程而设计：
+<!-- screenshot (#5166): Paint Mask editor with a brush stroke mid-paint and the Invert/Reset/Flood Fill buttons visible in the sidebar -->
 
-- **混合图层系统**：
-    - **图像图层 (Image Layer)**：导入多张参考素材图，在画布上自由移动、等比缩放、旋转构图；
-    - **手绘笔刷图层 (Brush Layer)**：透明图层，支持手绘草图；
-- **专业艺术笔刷生态**：内置 **Pen (钢笔硬笔)**、**Soft (柔边喷枪)**、**Crayon (蜡笔质感)** 与 **Spray (喷漆飞沫)** 四大核心笔刷引擎，支持精细微调颗粒密度、飞溅半径与衰减曲线；
-- **50 步历史撤销重做 (Undo/Redo)**；
-- 支持自由重设合成画布的分辨率尺寸与底色背景。
+## Image Bash：合成图像与手绘图层 (Image Bash: compositing images and paint layers) {: #image-bash-compositing-images-and-paint-layers }
 
----
+Image Bash 是编辑器的多层图像合成工具。部分图像参数带有铅笔图标，点击即可直接打开它；也可以从将状态存储为结构化图层数据的参数上通过 **Edit** 按钮打开同一个工具。Griptape 官方通过 Image Bash 传递图像的节点，通常使用它从多张源图像和手绘图层中拼合构建出画面构图，而不是用它就地修改单张图像。
 
-## 逐帧精确视频播放器与对比器 (Video Player) {: #playing-and-comparing-video }
+在工具内部，每个图层要么是**图像图层 (image layer)**（您的一张源图像，可以使用画布上的变换控制柄进行移动、缩放和旋转），要么是**画笔图层 (brush layer)**（供您在上面绘画的可绘制画布）。侧边栏列出了每个图层的缩略图、可见性开关、不透明度以及用于拖曳排序的手柄；您可以重命名、删除或复制任何图层，还可以将图像图层复制为一个新的可绘制画笔图层。
 
-视频查看器是一个**专业影视级的逐帧播放控制台**：
+绘画工具包含四种画笔类型——Pen（钢笔）、Soft（柔边笔）、Crayon（蜡笔）和 Spray（喷枪）——每种画笔都有各自的大小、颜色和不透明度，此外还为 Crayon（斑点大小、斑点密度、散布、方形比例、密度衰减）和 Spray（喷点大小、喷点密度、散布半径）提供了额外控制项。撤销/重做支持最近 50 次画笔笔触。您还可以直接在工具内调整画布尺寸并更改其背景颜色。
 
-- **逐帧步进与热键**：按下键盘左右方向键 `←`/`→` 精准按单帧向前/向后步进；支持工业标准的 `J`（快退）、`K`（暂停）、`L`（快进）剪辑热键；
-- **时间线标记与关键帧提取**：按下 `.` 键可在时间轴当前光标处打上关键帧标记，按 `N`/`M` 键在前后标记点之间瞬间穿梭；
-- **技术参数审计面板**：展开 **Video Details** 可全面审计视频物理分辨率、编码格式（h264/hevc/prores）、音频流、精确时长与原生帧率 (FPS)；
-- **双视频全同步对比**：成对视频以左右滑块并排呈现，**逐帧精准硬同步播放**，并支持随时一键切换播放左侧还是右侧的音轨。
+默认画笔和画布设置位于编辑器的 Settings 面板中——搜索“ImageBash”即可找到对应的设置卡片。在那里修改默认值仅会影响此后新打开的 Image Bash 会话。
 
----
+<!-- screenshot (#5166): Image Bash open with several image layers and a brush layer in the sidebar, transform handles visible on the selected layer -->
 
-## 音频播放器 (Playing audio) {: #playing-audio }
+## 播放与对比视频 (Playing and comparing video) {: #playing-and-comparing-video }
 
-音频参数在前端渲染为带有底部完整播放控制栏的精美声波波形图：支持播放/暂停、已播时长与总时长展示、静音以及音量滑块调节。在声波波形图的任意位置点击并拖拽，即可自由在音频中拖动跳转定位。
+视频参数使用精确到帧的播放器：支持逐帧步进、正向或反向播放，以及在标记帧之间快速跳转。键盘快捷键与屏幕上的控制按钮功能一致：`←`/`→` 逐帧步进，`j`/`k`/`l` 分别对应倒放、暂停和正放。如果节点还暴露了帧选择参数，时间轴上会显示您可以添加（按 `.` 添加当前帧）、拖曳或清除的标记点，按 `n`/`m` 可跳转到上一个/下一个标记点。
 
----
+底部控制栏显示播放帧率 FPS（可编辑，并带有恢复视频原生帧率的按钮）、当前帧/总帧数、静音开关和音量。可展开的 **Video Details** 面板会报告视频尺寸、文件大小、格式、编解码器、宽高比、时长和帧率。**Enlarge** 会在更大的对话框中打开播放器；**Fullscreen** 按钮则使用浏览器的全屏模式。
 
-## 麦克风录音与摄像头实时抓拍 (Hardware Capture)
+视频对比参数会将两个视频并排显示，并带有与图像对比相同的可拖曳分隔线，两个视频保持逐帧同步，同时提供一个开关供您选择播放哪一侧的音轨。
 
-- **Webcam (摄像头实时快照)**：授权浏览器摄像头权限后，节点缩略图会替换为实时动态视频取景框，点击拍摄按钮即可瞬间捕捉单帧静态原画并上传入工作流；
-- **Microphone (麦克风语音录制)**：点击音频节点旁的红点录音按钮即可开始即时收音，再次点击停止录音并自动完成音频编码上传，直接喂给语音转录或 AI 语音克隆节点。
+右键点击视频可执行 **Copy video URL** 和 **Save video**。
 
----
+<!-- screenshot (#5166): video player with the frame timeline and markers visible, one marker being dragged -->
 
-## 3D 模型空间查看器 (3D Models) {: #viewing-3d-models }
+## 播放音频 (Playing audio) {: #playing-audio }
 
-内置基于 WebGL 的全交互式 3D 渲染视口：
-- **三维视角交互**：鼠标左键按住拖拽环绕旋转 (Orbit)、滚轮平滑缩放视距 (Zoom)、鼠标右键按住拖拽平移视口 (Pan)；
-- **广泛的格式支持**：完整兼容工业级 **glTF / GLB**（原生支持 Google Draco 高压缩网格流式解压）、**OBJ**、**FBX**、**DAE**、**3DS**、**STL** 与 **PLY**；
-- 针对本身不携带材质纹理的几何体格式（如 STL、PLY），系统会自动为其赋予柔和的中性材质与三点打光，清晰呈现立体几何结构。
+音频参数渲染为波形图，下方配有播放控制项：播放/暂停、已播放时长/总时长、静音开关和音量滑块。在波形图上的任意位置点击并拖曳即可跳转到对应位置。
 
----
+## 从网络摄像头或麦克风采集 (Capturing from a webcam or microphone) {: #capturing-from-a-webcam-or-microphone }
 
-## 3D 高斯泼溅渲染视口 (Gaussian Splats) {: #viewing-gaussian-splats }
+启用了网络摄像头采集的图像参数在您授予摄像头访问权限后，会在原本显示缩略图的位置显示实时相机预览；点击相机按钮即可拍摄一张静态照片并上传，用抓拍的图像替换实时预览。点击重拍按钮可以重新拍摄。
 
-针对前沿的辐射场 3D Gaussian Splatting 渲染产物（支持标准的 `.splat` 与 `.ksplat` 格式），编辑器内置了专用的高斯泼溅点云光线步进渲染视口，支持以高帧率交互漫游三维实景重建成果。
+启用了麦克风采集的音频参数会在波形图旁边显示一个录制按钮。点击它即可开始录音——按钮会变成正在计时的计时器——再次点击即可停止；录音会自动编码并上传。点击垃圾桶图标可清除已采集的录音，以便重新录制。
 
----
+这两项功能都需要您授予浏览器摄像头或麦克风权限；如果拒绝访问，组件将显示错误消息而不是采集控制项。
 
-## 从生成的 PNG 图像一键反向恢复完整工作流
+## 查看 3D 模型 (Viewing 3D models) {: #viewing-3d-models }
 
-Griptape Nodes 在导出渲染图像或生成封面缩略图时，会**将工作流的完整节点图谱元数据以加密信息块无损隐写嵌入到 PNG 文件的元数据头中**。
+3D 模型参数会在交互式查看器中打开：左键拖曳可环绕旋转视角 (orbit)，滚轮滚动可缩放，右键拖曳可平移。支持的格式包括 glTF/GLB（包括 Draco 压缩网格）、OBJ、FBX、DAE、3DS、STL 和 PLY；USDZ 文件仅在采用纯文本 USDA 变体时才能加载预览——由 Rodin 或 Apple QuickLook 等工具导出的二进制 USDC 文件无法直接预览，但文件本身仍会正常保存并可供下载。不自带材质的格式（如 STL、PLY、纯 OBJ）会自动应用默认的中性材质，以便清晰呈现立体几何形态。
 
-当你将一张包含元数据的 PNG 图像拖拽丢入编辑器画布时，系统会自动感应并弹出 **Workflow found in image (图像中检测到工作流)** 智能导入对话框：
+将鼠标悬停在查看器上并点击展开图标即可全屏打开同一个模型，打开期间模型会缓慢自动旋转。按 Escape 或点击关闭按钮即可退出。
 
-1. **Add Image (仅添加图像)**：纯粹作为一张普通参考图加载；
-2. **Add Nodes from Workflow (从工作流还原节点图谱)**：**一键反向解析并提取生成该图片所用的整套工作流拓扑！** 自动识别其依赖的算子库、环境依赖与参数配置，并在弹窗中展开清单供你确认，点击后一键在当前画布上完整还原当年的生成流水线！
+<!-- screenshot (#5166): 3D model viewer with an orbited glTF model and the expand icon visible on hover -->
+
+## 查看高斯泼溅 (Viewing Gaussian splats) {: #viewing-gaussian-splats }
+
+Splat 参数（`.splat` 和 `.ksplat` 文件）使用与 3D 模型查看器相同的环绕旋转/缩放相机控制方式，但通过高斯泼溅 (Gaussian splatting) 渲染器而不是三角网格进行渲染。点击展开图标可全屏打开该 splat 视图；按 Escape 或点击关闭按钮即可退出。
+
+## 从图像加载工作流 (Loading a workflow from an image) {: #loading-a-workflow-from-an-image }
+
+Griptape Nodes 可以将工作流的节点图嵌入到它导出为缩略图的 PNG 文件内部。将此类 PNG 文件拖放到画布上，如果编辑器检测到嵌入的工作流元数据，它会询问您希望如何处理该图像，而不是仅仅添加一个普通图像节点：
+
+- **Add Image** — 将其当作普通图像对待，并根据它创建一个常规的图像加载节点。
+- **Add Nodes from Workflow** — 将生成该图像的节点添加到您当前的工作流中，同时导入引用的节点库、静态文件以及它所依赖的任何子工作流。您可以在提交前展开对话框中的节点、节点库和依赖项列表，预览即将添加的内容。
+
+如果一次拖放多个 PNG 文件，系统会弹出同一对话框的批量处理版本：它会告知您拖放的图像中有多少张带有工作流元数据，并将您的选择（作为图像添加，或从工作流添加节点）一次性应用到所有图像。不带嵌入元数据的图像无论您选择哪个选项，始终都会作为普通图像节点添加。
+
+由 Griptape Nodes 0.102.0 或更早版本导出的 PNG 文件目前仍可加载，但后续版本将停止读取它们。请重新导出此类图像以保持其工作流可加载。由 0.103.0 或更高版本导出的 PNG 无法在 0.102.0 或更早版本中加载其工作流。
+
+<!-- screenshot (#5166): the "Workflow found in image" dialog with "Add Nodes from Workflow" selected and the node/library lists expanded -->

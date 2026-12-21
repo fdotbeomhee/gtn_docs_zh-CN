@@ -1,158 +1,158 @@
-# 前端 UI 控件渲染参考 (Parameter UI Reference)
+# 参数 UI 参考指南 (Parameter UI Reference) {: #parameter-ui-reference }
 
-本篇文档系统梳理了在 Python 端声明的 `Parameter` 参数与 Griptape Nodes 画布编辑器前端 Widget 控件之间的映射体系。决定一个参数在前端呈现形态的核心三要素：
+本页面详细介绍了您在 Python 中于 `Parameter` 上声明的配置如何映射至编辑器界面所渲染的视觉控件。共有三项要素共同决定了参数的 UI 呈现：
 
-1. **参数强类型 `type`**：决定了采用哪个基础 Widget 控件（如 `str` 映射单行文本框、`bool` 映射滑动开关、`ImageUrlArtifact` 映射图像视口组件）；
-2. **`ui_options` 高级属性字典**：对基础控件实施微观样式微调（完全隐藏、全宽拉伸、启用多行文本、注入摄像头捕获按钮等）；
-3. **控件特征 (Traits)**：将 UI 表现与底层运行期行为深度捆绑（如 `Slider` 不仅渲染滑动条而且在底层进行数值范围硬约束校验，`Options` 不仅渲染下拉框而且强制约束赋值范围）。Trait 底层会自动向 `ui_options` 写入受保护的配置项——因此**使用 Traits 是操纵这些配置的最佳官方途径**。
+1. **参数的 `type`** 决定选用何种基础控件：`str` 呈现单行文本框、`bool` 呈现开关切换钮、`ImageUrlArtifact` 呈现图像查看器，以此类推。
+1. **`ui_options`** 对该控件进行样式微调：将其完全隐藏、拉伸至全宽、将文本框改为多行文本区域、添加实时摄像头抓拍按钮等。
+1. **特征 (Traits)** 将 UI 与行为逻辑捆绑封装：`Slider` 渲染数值滑块*同时*校验范围边界，`Options` 渲染下拉菜单*同时*约束数值必须为候选项之一。在底层，特征会自动将相应的配置键写入 `ui_options` 中——使用特征是正确设置这些配置键的官方受支持途径。
 
-在绝大多数场景下，请优先选用官方封装好的 [参数快捷辅助类](parameters.md#parameter-helper-constructs-parameterstring-parameterint)（如 `ParameterString`、`ParameterImage` 等）及 Traits 体系；只有在进行纯表现层样式微调时，才直接写入原生的 `ui_options` 字典键值。
+当存在对应的辅助工具时，请优先选用 [参数辅助类](parameters.md#parameter-helper-constructs-parameterstring-parameterint)（`ParameterString`、`ParameterImage` 等）与特征；仅在需要本页面列出的展示微调时才直接使用原始 `ui_options` 键。
 
-!!! warning "未收录在文档中的内部私有属性警示"
+!!! warning "未收录于文档的键属于内部私有属性"
 
-    前端编辑器引擎读取的 `ui_options` 内部保留键值远多于本页列出的清单。凡未在本页列明（或未由官方 Trait 对外广播）的键值皆属内部未稳定实现，可能在没有向前兼容通知的情况下被重构或移除。
+    编辑器读取的 `ui_options` 键远多于本页面所列出的项目。任何未在此处列出（或非由特征自动输出）的键皆属编辑器内部实现细节，未来可能在不另行通知的情况下修改或移除。
 
----
+## 控件选取顺序 (How the widget is chosen) {: #how-the-widget-is-chosen }
 
-## 前端 Widget 控件推断决策流
+针对每个参数，编辑器按以下顺序挑选控件：
 
-针对画布中的每一个参数，编辑器严格按以下优先级决定渲染的控件：
+1. 若 `ui_options` 带有 `widget` 与 `library`（由 [`Widget` 特征](#traits) 设置），编辑器会从该节点库加载自定义控件。
+1. 否则，参数的 `type` 会从下方表格挑选内置控件。`list[...]` 类型（无论元素类型为何）一律选用列表控件。
+1. 没有映射规则的类型完全不会渲染行内控件——该参数仍会显示名称标签与连线句柄，但无法就地编辑。
 
-1. 若 `ui_options` 包含了 `widget` 与 `library` 标识（通常由 [`Widget` Trait](#traits) 注入），编辑器会从对应扩展库中动态拉取并装载自定义的前端 JavaScript 小部件；
-2. 否则，根据参数的 `type` 强类型，在下方内建控件表中匹配映射；若声明为 `list[...]` 泛型，则无条件选中列表控件；
-3. 若数据类型在表中没有任何映射，则**不渲染内嵌的编辑控件**——参数表面仅保留文本标签与外部物理连线插槽，不提供就地文本编辑。
+## 类型与控件映射表 (Type-to-widget mapping) {: #type-to-widget-mapping }
 
----
+| `type`                                                                                                                                                                                         | 控件 (Widget)                                                                                                                |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `str`                                                                                                                                                                                          | 单行文本框（通过下方的 `ui_options` 与特征可变为多行文本框、Markdown 编辑器及选择器变体）                                    |
+| `int`, `float`                                                                                                                                                                                 | 数字输入框（通过 `Slider` 特征可变为滑块；通过 `step` 设置步长）                                                             |
+| `bool`                                                                                                                                                                                         | 开关切换钮 (Toggle switch)                                                                                                   |
+| `json`, `JsonArtifact`                                                                                                                                                                         | JSON 查看器/编辑器                                                                                                           |
+| `python`, `yaml`                                                                                                                                                                               | 语法高亮代码编辑器                                                                                                           |
+| `html`, `xml`                                                                                                                                                                                  | HTML/XML 模式的代码编辑器                                                                                                    |
+| `dict`                                                                                                                                                                                         | 键值对 (Key-value) 编辑器；同时承载图像/视频对比滑块（参见 [dict 选项](#dict)）                                              |
+| `list`, `list[...]`                                                                                                                                                                            | 列表编辑器，为每个元素渲染一个子项控件                                                                                       |
+| `button`                                                                                                                                                                                       | 可点击按钮（通过 `Button` 特征进行配置）                                                                                     |
+| `Status`                                                                                                                                                                                       | 状态/消息提示块                                                                                                              |
+| `UrlArtifact`                                                                                                                                                                                  | URL 链接展示                                                                                                                 |
+| `ImageUrlArtifact` / `ImageArtifact`, `VideoUrlArtifact` / `VideoArtifact`, `AudioUrlArtifact` / `AudioArtifact`, `ThreeDUrlArtifact` / `ThreeDArtifact`, `SplatUrlArtifact` / `SplatArtifact` | 媒体查看器与编辑器——各自功能请参阅 [媒体查看器与编辑器](../../guides/editor/media_editors.md)                                |
+| 其他任意类型                                                                                                                                                                                   | 无行内控件；仅显示标签与连线句柄                                                                                             |
 
-## 数据类型与内建控件映射表 (Type-to-widget)
+`GLTFArtifact` / `GLTFUrlArtifact` 为了向后兼容仍会渲染为 3D 查看器；在新节点中请统一使用 `ThreeD` 系列类型。
 
-| 参数声明类型 `type` | 前端呈现的内建 Widget 控件形态 |
-| :--- | :--- |
-| `str` | 单行文本框（可通过 `ui_options` 或 Traits 升级为多行文本框、Markdown 编辑器或文件拾取器） |
-| `int`, `float` | 数字微调输入框（可通过 `Slider` Trait 升级为滑动条；可通过 `step` 设定步长） |
-| `bool` | 现代滑动 Toggle 开关 |
-| `json`, `JsonArtifact` | 结构化 JSON 可视化查看器与代码编辑器 |
-| `python`, `yaml` | 带现代语法高亮的专业代码编辑器 |
-| `html`, `xml` | HTML / XML 专有高亮代码编辑器 |
-| `dict` | 结构化键值对编辑器；亦可作为双图/双视频对比滑块的宿主（参见 [dict 配置](#dict)） |
-| `list`, `list[...]` | 列表编辑器，为集合中的每一个元素自动渲染一个对应的微型子控件 |
-| `button` | 可点击交互的动作按钮（通过 `Button` Trait 进行深度定制） |
-| `Status` | 运行状态与提示消息公告块 |
-| `UrlArtifact` | URL 网址链接文本展示区 |
-| `ImageUrlArtifact` / `ImageArtifact`,<br>`VideoUrlArtifact` / `VideoArtifact`,<br>`AudioUrlArtifact` / `AudioArtifact`,<br>`ThreeDUrlArtifact` / `ThreeDArtifact`,<br>`SplatUrlArtifact` / `SplatArtifact` | 富媒体视口监视器与内建编辑器——功能详见 [媒体视口与编辑器指南](../../guides/editor/media_editors.md) |
-| 其他任意非标类型 | 不呈现内嵌交互控件；仅渲染参数标签文字与物理连线连接插槽 |
+## 通用 `ui_options`（适用所有类型） (Common `ui_options` (any type)) {: #common-ui_options-any-type }
 
-*注：`GLTFArtifact` / `GLTFUrlArtifact` 依然向下兼容渲染为 3D 视口；在编写新算子时请统一采用官方推荐的 `ThreeD` 系列类型。*
+| 键名                        | 效果                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------ |
+| `hide`                      | 完全隐藏该参数（包含标签、控件与连线句柄）。                                         |
+| `hide_label`                | 隐藏名称标签，保留控件。                                                             |
+| `hide_property`             | 隐藏行内控件，保留名称标签与连线句柄。                                               |
+| `display_name`              | 当需要与参数名称不同时，在 UI 中显示的标签文本。                                     |
+| `is_full_width`             | 将控件横向拉伸至占满节点的完整宽度。                                                 |
+| `parameter_render_location` | 参数相对于同级相邻参数的渲染位置：`"top"`（顶部）、`"in-order"`（默认）或 `"bottom"`（底部）。 |
 
----
+## 按类型划分的 `ui_options` (Per-type `ui_options`) {: #per-type-ui_options }
 
-## 全类型通用的 `ui_options` 核心样式字典
+### `str` {: #str }
 
-以下键值适用于任意类型的参数：
+| 键名               | 效果                                                       |
+| ------------------ | ---------------------------------------------------------- |
+| `multiline`        | 使用多行文本域替代单行文本框。                             |
+| `markdown`         | 以 Markdown 格式渲染/编辑文本。                            |
+| `placeholder_text` | 字段为空时显示的占位提示文本（在代码编辑器中同样生效）。   |
 
-| 配置键名 | 核心视觉与交互影响 |
-| :--- | :--- |
-| `hide` | 将该参数在前端完全抹除隐藏（隐藏标签、隐藏输入框、隐藏物理连线插槽）。 |
-| `hide_label` | 隐藏参数左侧或上方的文本标签名称，但保留编辑控件本身。 |
-| `hide_property` | 隐藏内嵌的编辑控件，但保留参数文本标签与外部连线插槽。 |
-| `display_name` | 在 UI 面板上渲染的人类可读别名（当希望展示名称不同于 Python 代码中的物理 `name` 时使用）。 |
-| `is_full_width` | 强制将该控件水平横向撑满整个节点卡片的物理宽度。 |
-| `parameter_render_location` | 控制该参数相对于同级参数的渲染堆叠次序：`"top"`（置顶）、`"in-order"`（默认按添加顺序）、`"bottom"`（置底）。 |
+### `int` / `float` {: #int-float }
 
----
+| 键名           | 效果                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------- |
+| `step`         | 输入框微调器 (Stepper) 使用的步进增量；引擎也会据此校验数值。                          |
+| `progress_bar` | 将数值渲染为进度条而非可编辑输入框（适用于节点汇报的数值，如 0–100）。                 |
 
-## 面向特定类型的专属 `ui_options` 字典
+若需带范围限制的滑块，请使用 `Slider` 特征，而非手动编写 `ui_options["slider"]`——该特征还会自动校验范围。
+当范围仅用于设定滑块轨道尺寸、且允许用户手动输入超出范围的数值时，请传入 `soft_limits=True`。
 
-### 1. `str` 文本类型
+### 图像类型 (Image types) {: #image-types }
 
-| 配置键名 | 详细功能说明 |
-| :--- | :--- |
-| `multiline` | 渲染为支持自动换行与滚动条的多行文本大文本域 (`textarea`)。 |
-| `markdown` | 启用富文本 Markdown 渲染与编辑模式。 |
-| `placeholder_text` | 当文本框内容为空时呈现的灰色占位提示词（在代码编辑器中同样生效）。 |
+| 键名                     | 效果                                                                 |
+| ------------------------ | -------------------------------------------------------------------- |
+| `clickable_file_browser` | 点击空白参数区域打开文件选择器；拖入或选中的文件会自动上传。         |
+| `expander`               | 允许展开/折叠查看器。                                                |
+| `crop` / `crop_image`    | 显示用于打开裁剪编辑器的裁剪按钮。                                   |
+| `edit_mask`              | 显示用于打开 Paint Mask 蒙版编辑器的蒙版按钮。                       |
+| `edit_excalidraw`        | 显示用于打开 Image Bash 的编辑按钮。                                 |
+| `webcam_capture_image`   | 将缩略图替换为实时摄像头预览与抓拍按钮。                             |
+| `aspect_ratio`           | 将显示区域固定为指定宽高比（例如 `"16:9"`）。                        |
+| `object_fit`             | 图像填充画框的方式（CSS object-fit 值，如 `"contain"` / `"cover"`）。 |
+| `hide_details`           | 隐藏缩略图下方的名称/尺寸/文件大小信息行。                           |
+| `pulse_on_run`           | 节点执行期间让查看器呈现脉冲动效（同样适用于音频）。                 |
 
-### 2. `int` / `float` 数值类型
+### 音频类型 (Audio types) {: #audio-types }
 
-| 配置键名 | 详细功能说明 |
-| :--- | :--- |
-| `step` | 数字输入框增减按钮的步长步进值；引擎在校验时同样会验证输入数值是否为步长的整数倍。 |
-| `progress_bar` | 将输入框替换为不可编辑的水平进度条（专用于节点对外汇报耗时或 0~100 百分比）。 |
+| 键名                       | 效果                                   |
+| -------------------------- | -------------------------------------- |
+| `clickable_file_browser`   | 点击浏览并上传，行为与图像一致。       |
+| `microphone_capture_audio` | 显示通过麦克风录制音频的录音按钮。     |
+| `pulse_on_run`             | 节点执行期间让播放器呈现脉冲动效。     |
 
-*提示：若需构建带上下限范围的滑动条，请始终使用 `Slider` Trait 而非手动书写 `ui_options["slider"]`——Trait 内部会自动完成数值边界的校验。开启 `soft_limits=True` 时允许用户键盘手动输入越界数值。*
+### `dict` {: #dict }
 
-### 3. 图像多媒体类型 (`ParameterImage` / `ImageUrlArtifact`)
+| 键名            | 效果                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `compare`       | 将字典（`{"input_image_1": ..., "input_image_2": ...}`）渲染为图像对比滑块。请配合 `CompareImagesTrait` 校验结构。 |
+| `video_compare` | 将字典渲染为并排视频对比播放器。                                                                                   |
 
-| 配置键名 | 详细功能说明 |
-| :--- | :--- |
-| `clickable_file_browser` | 开启点击上传功能：点击空白图像占位区即刻弹出系统本地文件拾取窗口；选中的文件会自动上传。 |
-| `expander` | 允许用户在节点表面将图像预览视口自由展开或折叠。 |
-| `crop` / `crop_image` | 在图像右上角显示裁剪图标，点击即可调起交互式几何裁剪视窗。 |
-| `edit_mask` | 显示蒙版涂鸦按钮，点击即可呼出 Paint Mask 专属绘制层。 |
-| `edit_excalidraw` | 显示涂鸦编辑按钮，直接唤醒 Image Bash 进行视觉手绘标注。 |
-| `webcam_capture_image` | 将静态缩略图替换为本地摄像头的实时动态取景器与快门抓拍按钮。 |
-| `aspect_ratio` | 强制锁定视口画幅比例（例如 `"16:9"`、`"1:1"` 等）。 |
-| `object_fit` | 画面在框架内的贴合模式（遵循标准 CSS 规则，如 `"contain"` 等比完整包裹、`"cover"` 充满裁切）。 |
-| `hide_details` | 折叠隐藏缩略图下方展示的物理分辨率、文件大小与资产名元数据栏。 |
-| `pulse_on_run` | 当该节点处于 `RESOLVING` 运行计算状态时，该图像视口会呈现平滑呼吸灯微光动效。 |
+### `json` {: #json }
 
-### 4. 音频多媒体类型 (`AudioUrlArtifact`)
+| 键名    | 效果                                           |
+| ------- | ---------------------------------------------- |
+| `modal` | 在模态弹窗中打开 JSON 编辑器，而非行内展开。   |
 
-| 配置键名 | 详细功能说明 |
-| :--- | :--- |
-| `clickable_file_browser` | 点击弹出本地音频文件浏览与上传窗口。 |
-| `microphone_capture_audio` | 显示麦克风录制按钮，支持在浏览器中直接原声录制音频。 |
-| `pulse_on_run` | 运行阶段播放器边框呈现呼吸动效。 |
+### `list` {: #list }
 
-### 5. 字典容器类型 (`dict`) {: #dict }
+| 键名        | 效果                                     |
+| ----------- | ---------------------------------------- |
+| `collapsed` | 初始状态下折叠列表。                     |
+| `columns`   | 将列表项按指定列数的网格进行排列。       |
 
-| 配置键名 | 详细功能说明 |
-| :--- | :--- |
-| `compare` | 将形如 `{"input_image_1": ..., "input_image_2": ...}` 的双图字典在前端直接渲染为工业级左右卷帘对比滑块（推荐搭配 `CompareImagesTrait` 校验数据结构）。 |
-| `video_compare` | 将字典结构在前端渲染为并排左右分屏的视频同步播放对比视口。 |
+`ParameterList` 会自动为您设置常用的列表选项——参见 [ParameterList 模式](parameters.md#parameterlist-pattern)。
 
-### 6. JSON 与 列表结构 (`json` / `list`)
+## 特征 (Traits) {: #traits }
 
-- **`json`**：`modal=True` 将内嵌代码编辑框变更为点击后以独立模态大弹窗打开；
-- **`list`**：`collapsed=True` 初始状态默认折叠列表；`columns=N` 将子项按 N 列栅格网格排版。
+特征位于 `griptape_nodes.traits` 中，通过参数上的 `add_trait()` 或 `traits={...}` 附加。下方表格列出了每个特征渲染的内容及其管理的 `ui_options` 键。请始终通过设置特征而非直接修改这些键来配置。特征对其管理的键具有高于存储值的优先级。无论来自节点代码、编辑器还是已保存文件，所有 `ui_options` 写入操作都会经由 [`state_from_ui_options`](parameters.md#traits) 进行路由处理。
 
----
+| 特征                 | 常见适用类型        | 功能说明                                                                                                                                      | 写入的 `ui_options`                                               |
+| -------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `Options`            | `str`, 任意类型     | 限定在固定候选项内的下拉菜单，支持可选搜索。设置 `allow_custom=True` 时变为输入自动补全 (Typeahead)。                                         | `simple_dropdown`, `show_search`, `search_filter`, `allow_custom` |
+| `MultiOptions`       | `list`              | 多选下拉菜单。                                                                                                                                | `multi_options`                                                   |
+| `Slider`             | `int`, `float`      | 介于 `min_val` 与 `max_val` 之间的滑块。除非设置 `soft_limits=True`，否则超出范围的值将无法通过校验。                                         | `slider`                                                          |
+| `Clamp`              | `int`, `float`, 序列 | 在赋值时将数值钳位限制在范围内。本身无独立 UI。                                                                                               | —                                                                 |
+| `Button`             | `button`            | 配置按钮的标签、变体样式、尺寸与点击行为。                                                                                                    | `button_label`, `variant`, `size`, `state`, `full_width`          |
+| `ColorPicker`        | `str`               | 点击打开取色器的色块；校验颜色格式（如 `"hex"` 等）。                                                                                         | `color_picker`                                                    |
+| `DatePicker`         | `str`               | 用于 ISO 日期的日历选择器（`include_time=True` 可附加时间）；校验格式以及 `min`/`max` 范围。                                                  | `date_picker`                                                     |
+| `FileSystemPicker`   | `str`               | 打开带过滤选项的文件/目录选择器的浏览按钮。                                                                                                   | `fileSystemPicker`                                                |
+| `NumbersSelector`    | `dict`              | 最小值/最大值/步长数值范围选择器。                                                                                                            | `numbers_selector`                                                |
+| `FileFormat`         | `str`               | 将值标记为特定种类的文件格式（`image`、`video`、`audio`、`threed`）。编辑器会将该键复制到 Start Flow 参数上，并由工作流结构向宿主报告。请配合 `Options` 使用。 | `file_format`                                                     |
+| `CompareImagesTrait` | `dict`              | 校验对比滑块所使用的双图像字典结构（配合 `ui_options["compare"]` 使用）。                                                                     | —                                                                 |
+| `Widget`             | 任意类型            | 将内置控件替换为由节点库提供的自定义控件。                                                                                                    | `widget`, `library`                                               |
 
-## 控件特征体系全览 (Traits)
+关于构造函数签名与示例，请参阅 [参数参考文档中的特征章节](parameters.md#traits)。
 
-Traits 统一存放于 `griptape_nodes.traits` 命名空间下。每一个 Trait 都会全自动代理底层的 `ui_options` 键值。**在代码中请始终调用 Trait，严禁直接手写底层私有键名**：
+### 当候选项仅作为输入提示时 (When the choices are only hints) {: #when-the-choices-are-only-hints }
 
-| Trait 类名 | 典型适用类型 | 核心业务功能与交互行为 | 底层写入的 `ui_options` 键值 |
-| :--- | :--- | :--- | :--- |
-| **`Options`** | `str`, 任意标量 | 下拉单选菜单，支持前端实时搜索过滤。设置 `allow_custom=True` 可使其退化为带自动联想的输入框。 | `simple_dropdown`, `show_search`, `search_filter`, `allow_custom` |
-| **`MultiOptions`** | `list` | 支持复选勾选多个候选项的多选下拉菜单。 | `multi_options` |
-| **`Slider`** | `int`, `float` | 介于 `min_val` 与 `max_val` 之间的滑动条。除非显式配置 `soft_limits=True`，否则越界数值会被拒绝拦截。 | `slider` |
-| **`Clamp`** | `int`, `float`, 序列 | 在数值赋值阶段，自动将其无损截断在指定的闭区间内；**无前端独立 UI**。 | — |
-| **`Button`** | `button` | 动作按钮的外观与交互配置（标签文本、视觉变体颜色、尺寸、点击回调等）。 | `button_label`, `variant`, `size`, `state`, `full_width` |
-| **`ColorPicker`** | `str` | 色块拾色器，点击弹出调色板；底层自动校验十六进制 Hex 等颜色格式。 | `color_picker` |
-| **`FileSystemPicker`** | `str` | 本地文件/目录拾取器，点击弹出带扩展名过滤与工作区边界约束的浏览器。 | `fileSystemPicker` |
-| **`NumbersSelector`** | `dict` | 结构化数字选择器（Min/Max/Step 联合选择面板）。 | `numbers_selector` |
-| **`CompareImagesTrait`** | `dict` | 严格校验供图像对比滑块消费的双图字典结构合法性。 | — |
-| **`Widget`** | 任意类型 | 彻底置换原生内建控件，改用三方扩展库打包的独立 JavaScript 自定义小部件。 | `widget`, `library` |
+默认情况下，`Options` 将 `choices` 视为全部合法值的集合：参数渲染为下拉菜单，列表之外的值会被强制回退为第一个候选项，且直接赋值不在列表中的项会导致校验失败。
 
----
-
-### 下拉选项仅作提示而非硬约束的场景 (`allow_custom=True`)
-
-在出厂默认配置下，`Options` 会将 `choices` 列表作为**全集硬边界**对待：超出选项列表的数值会被直接回退归一至第一项，且手动赋值非法项会触发校验异常阻断。
-
-当候选项列表仅仅是给用户的“参考推荐预设”（例如推荐模型列表），且用户完全有权利手动输入列表中未收录的自定义模型 ID（如私有微调模型或服务商刚刚上线的最新架构）时，请务必开启 **`allow_custom=True`**：
+当列表仅用于提供便利而非完整集合时，请传入 `allow_custom=True`。此时参数会渲染为文本框，在用户输入时提供匹配的候选项建议，并原样保存用户输入的任何内容：
 
 ```python
-from griptape_nodes.exe_types.core_types import Parameter
-from griptape_nodes.traits.options import Options
-
 Parameter(
-    name="model_id",
+    name="model",
     type="str",
-    tooltip="可从常用推荐列表中快速挑选，亦可直接手动输入任意模型 ID",
+    tooltip="Pick a suggested model or type your own id",
     traits={Options(choices=SUGGESTED_MODELS, allow_custom=True)},
     default_value=SUGGESTED_MODELS[0],
 )
 ```
 
-开启该标记后，参数在前端会呈现为**支持输入联想推荐的灵活文本框**，允许用户键入任意自定义内容；同时底层转换器与校验器会宽容放行，确保算子永远具备拥抱未来未知模型标识的极高伸缩性。
+该标志会移除转换器 (converter) 与校验器 (validator)，因此可以在运行时替换 `choices`，而不会有使节点已持有的值失效的风险。
+
+当列表无法预知的值依然合法时，请使用此模式：例如节点发布后服务商新增的模型 ID，或用户自己的微调 (fine-tune) 模型。若未识别的值在运行时必然报错，则应保持默认行为——在前端提前拦截错误输入的下拉菜单，远胜于在工作流执行中途报错的节点。

@@ -1,301 +1,350 @@
-# 故障排查与异常定位 (Troubleshooting)
+# 故障排查 (Troubleshooting) {: #troubleshooting }
 
-本指南系统汇总了创作者在使用 Griptape Nodes 过程中最常遭遇的各类报错状态、诱发成因以及精准恢复方案。如果你遇到的故障未在此列出，请查阅[常见问题答疑 (FAQ)](faq.md)，或通过 [FAQ 底部的官方社区渠道](faq.md#where-can-i-provide-feedback-or-ask-questions)联系我们寻求技术支持。
+本页面汇总了用户最常遇到的问题与异常状态，以及导致这些问题的原因和恢复方法。如果您遇到的问题未在此列出，请查看[常见问题解答 (FAQ)](faq.md)，或通过 [FAQ 底部](faq.md#where-can-i-provide-feedback-or-ask-questions)的任一渠道与我们联系。
 
-## 图像或视频无法在编辑器中显示 {: #images-or-videos-arent-showing-in-the-editor }
+## 编辑器中不显示图像或视频 {: #images-or-videos-arent-showing-in-the-editor }
 
-**典型故障表现**
+**症状**
 
-- `Load Image`、`Save Image` 或媒体预览节点在画布上呈现一片空白区域，无法加载图像内容；
-- 目标媒体文件确凿存在于本地磁盘（例如位于 `{outputs}/images/...`），但编辑器画布无法渲染；
-- 在编辑器中上传新图片失败，终端或前端抛出类似以下报错：
+- Load Image、Save Image 或媒体预览节点显示空白区域，而不是图像。
 
-    ```text
+- 文件确实存在于磁盘上（例如位于 `{outputs}/images/...` 中），但编辑器无法显示它。
+
+- 上传新图像失败，并出现类似以下的错误：
+
+    ```
     Error: CreateStaticFileUploadUrl Failed
     Description: Failed to create presigned URL for file ...: Client error
     '404 Not Found' for url 'http://localhost:8124/static-upload-urls'
     ```
 
-**核心诱发根因**
+**原因**
 
-编辑器画布中的所有多媒体资源，均由计算引擎在本地端口 `8124` 启动的**静态文件服务器 (Static File Server)** 进行托管和分发。如果该端口已被占用 —— 最常见的原因是**后台仍残留运行着第二个（或先前失联的孤儿）Griptape Nodes 引擎进程** —— 新拉起的引擎静态服务便会被迫退避并随机选用操作系统动态分配的其他空闲端口。
+编辑器中的媒体由引擎在端口 `8124` 上启动的本地**静态文件服务器 (static file server)** 提供服务。如果该端口已被占用（通常是因为**第二个或残留的 Griptape Nodes 引擎仍在后台运行**），新引擎的静态服务器就会回退到由操作系统分配的另一个端口。此时媒体请求会被拆分到两个引擎之间：残留引擎占用着默认端口，而您实际正在使用的引擎则在另一个端口上提供服务，从而导致预览加载失败且上传报错 `404`。
 
-此时，媒体加载请求便会在两个引擎之间发生割裂：失联的孤儿引擎继续霸占着默认的 `8124` 端口，而你当前实际操作的新引擎却在非标准端口上监听，导致前端画布无法加载预览，并频繁触发 `404` 上传异常。
+**解决方法**
 
-**恢复与解决步骤**
+1. 先按 Ctrl+R（Windows/Linux）或 Cmd+R（macOS）刷新编辑器。这可以清除简单的显示异常。
+1. 如果媒体仍未显示，请确保**只有一个引擎在运行**。完全退出 Griptape Nodes，然后检查是否有残留的引擎进程：
+    - **Windows**：打开任务管理器，查找残留的 `Python` 进程并将其结束。
+    - **macOS / Linux**：在终端中运行 `pgrep -fl griptape`（或查找运行引擎的 `python` 进程）并停止残留进程。
+1. 如果找不到或无法停止残留进程，请**重启计算机**。这可以可靠地清除占用端口的任何残留引擎。
+1. 重新启动 Griptape Nodes。在干净的启动状态下应该只有一个引擎进程，媒体将恢复正常显示。
 
-1. 首先尝试在编辑器界面按下键盘快捷键强制刷新：Windows/Linux 按 Ctrl+R，macOS 按 Cmd+R。这能快速消除因前端临时缓存引起的渲染白屏；
-2. 如果媒体依然无法呈现，请确保**整台计算机上仅运行着单一引擎进程**。彻底退出 Griptape Nodes，然后排查并终结残留的后台孤儿进程：
-    - **Windows**：打开“任务管理器”，在“进程”列表中查找并强制结束所有残留的 `Python` 进程；
-    - **macOS / Linux**：打开终端执行 `pgrep -fl griptape`（或排查由 `python` 驱动的引擎进程），将其全部杀死（`kill`）；
-3. 如果无法准确定位或终结残留进程，最简单有效的方式是**直接重启计算机**。重启能彻底释放被旧进程锁死绑定的所有端口；
-4. 重新启动 Griptape Nodes。在纯净的单进程环境下，多媒体资产即可恢复正常渲染与预览。
+!!! tip
 
-!!! tip "排错关键建议"
+    重启后，在重新打开工作流之前请确认只有一个引擎进程在运行。来自上一次会话（尤其是在更新之后）的单个残留引擎是导致此问题最常见的原因。
 
-    在重启机器后，重新打开工作流之前，请先确认后台绝对只有单一引擎实例在运行。每次软件热更新后残留的僵尸引擎进程，是诱发此故障最普遍的罪魁祸首。
+!!! note "在远程机器上运行引擎？"
 
-!!! note "计算引擎运行在远程服务器上？"
+    如果您的引擎运行在与编辑器不同的机器上（或位于隧道或反向代理之后），在您将编辑器指向正确的地址之前，无法显示媒体是正常现象。请按照[静态文件服务器配置 (Static File Server Configuration)](guides/configuration.md#static-file-server-configuration) 中的说明设置 `static_server_base_url`。
 
-    如果你的 Engine 引擎运行在与浏览器不同的远程工作站（或处于反向代理、内网穿透隧道之后），缺失媒体预览是完全正常的预期现象。你需要显式将编辑器指向正确的服务器地址：请按照[静态文件服务器配置指南](guides/configuration.md#static-file-server-configuration)配置 `static_server_base_url`。
+## 导入的图像或视频为 0 字节 {: #imported-images-or-videos-are-0-bytes }
 
-## 导入的图片或视频文件大小显示为 0 字节 (0 bytes)
+**症状**
 
-**典型故障表现**
+- 导入的图像和视频保存在 `{inputs}/images/` 或 `{inputs}/videos/` 中时为 **0 字节**（文件资源管理器显示 `0 KB`）。
+- 媒体不在编辑器中显示，重新打开工作流也不显示媒体。
+- 退出并重新打开 Griptape Nodes 无济于事。
 
-- 导入项目工程的图像与视频保存在本地 `{inputs}/images/` 或 `{inputs}/videos/` 路径下，文件大小恒为 **0 bytes**（文件资源管理器中显示为 `0 KB`）；
-- 画布中完全不渲染任何媒体，关闭并重新加载工作流后内容依然丢失；
-- 退出并重启 Griptape Nodes 应用程序无济于事。
+**原因**
 
-**核心诱发根因**
+将文件导入项目分为两步完成。引擎首先通过创建一个空文件来预留目标文件名，然后编辑器将文件内容发送到引擎在端口 `8124` 上运行的本地静态文件服务器。当第二步未能完成时，磁盘上就只剩下预留的空文件。
 
-将文件导入项目工程在底层分为两阶段进行：第一阶段，引擎首先在目标磁盘路径创建一个同名的空白文件完成“占位锁定”；第二阶段，前端编辑器向引擎运行在 `8124` 端口上的本地静态服务器分片传输实际二进制载荷。当第二阶段发生中断或传输未能成功触发时，磁盘上就仅会留下初始占位的空文件。
+该问题已追踪为机器上的浏览器级故障，且仅在 Windows 10 上出现过。重启应用程序无法清除该故障。
 
-经深入底层排查，该故障源于操作系统层面的底层 WebBrowser 管道偶发通信挂起，主要集中出现在 Windows 10 平台上。单纯重启桌面端应用程序无法恢复。
+**解决方法**
 
-**恢复与解决步骤**
+- 重启计算机。仅重启 Griptape Nodes 本身是不够的。
 
-- **直接重启计算机**。仅重启 Griptape Nodes 软件本体不足以重置底层网络套接字栈。
+<a id="address-already-in-use-engine-wont-start"></a>
+## "Address already in use" / 引擎无法启动 {: #address-already-in-use-the-engine-wont-start }
 
-## 报错 "Address already in use" / 引擎拒绝启动
+**症状**
 
-**典型故障表现**
+启动时看到类似以下的错误：
 
-引擎拉起时抛出如下崩溃堆栈：
-
-```text
+```
 The 'websocket_direct' driver could not start: its address is already in use.
 Another Griptape Nodes engine is probably already running.
 Stop the other engine (or change this driver's port) and try again.
 ```
 
-**核心诱发根因**
+**原因**
 
-另一个 Griptape Nodes 引擎进程已经在当前系统中处于运行状态，并独占占用了当前引擎所需的底层通信端口。
+另一个 Griptape Nodes 引擎已经在运行，并占用了当前引擎所需的端口。
 
-**恢复与解决步骤**
+**解决方法**
 
-1. 终结先前的引擎进程。关闭所有 Griptape Nodes 窗口，并参考上文[图像媒体异常章节](#images-or-videos-arent-showing-in-the-editor)中的指令排查并杀死后台残留的孤儿进程；
-2. 如果你的业务需求确实需要在单台物理机上同时并行运行多个独立引擎，请参阅下文的[单机多引擎并行配置方案](#running-multiple-engines-on-one-machine)。
+1. 停止另一个引擎。退出所有其他 Griptape Nodes 窗口，并使用[上方媒体部分](#images-or-videos-arent-showing-in-the-editor)中的步骤检查残留的引擎进程。
+1. 如果您有意在同一台机器上运行多个引擎，请参阅[在一台机器上运行多个引擎](#running-multiple-engines-on-one-machine)。
 
-## 在单台计算机上并行运行多个引擎实例 {: #running-multiple-engines-on-one-machine }
+## "The requested address is not valid in its context" / 引擎无法启动 {: #the-requested-address-is-not-valid-in-its-context-the-engine-wont-start }
 
-**典型故障表现**
+**症状**
 
-当在同一台机器上强行拉起两个或更多引擎时，会出现大量看似诡异且毫无关联的混乱异常：某个引擎错误地响应了发给另一个引擎的请求（甚至同一请求被两个引擎重复执行两次）、两个编辑器会话之间的工作流与运行状态发生严重串号、编辑器误将两个物理引擎识别为同一个实体、频繁出现上述的端口占用报错或媒体无法加载的 `404` 故障。
+在 Windows 上，引擎在启动期间退出并报错：
 
-**核心诱发根因**
-
-这是由于两个独立的底层冲突叠加导致的：
-
-- **引擎身份冲突 (Shared identity)**：在未显式注入 `GTN_ENGINE_ID` 环境变量时，当前机器拉起的所有引擎实例均会使用系统硬编码的全局默认引擎标识符。共用相同身份的引擎会监听完全相同的请求队列，并共享完全相同的会话上下文，导致两者争抢响应发给对方的指令，进而引发雪崩式的逻辑混乱。
-- **端口绑定冲突 (Port conflicts)**：第一个拉起的引擎会霸占系统的标准默认端口（例如静态服务器的 `8124` 端口）；后拉起的引擎被迫退避到动态端口，导致所有默认指向标准端口的外部链路发生断连。
-
-**恢复与解决步骤**
-
-为每一个额外拉起的引擎实例**分配独立的唯一身份 ID 与专属监听端口**：
-
-```bash
-GTN_ENGINE_ID=second-engine STATIC_SERVER_PORT=9000 GTN_MCP_SERVER_PORT=9928 gtn engine
+```
+IPCManager: Driver 'websocket_direct' failed to start:
+Failed to bind to 192.168.1.20:18125: The requested address is not valid in its context. (os error 10049)
 ```
 
-如果你无意并行运行多个引擎，请排查并关闭冗余进程。
+**原因**
 
-## 报错 "No sessions available" —— 商业许可证用户无法拉起引擎
+`websocket_direct` 被设置为监听当前计算机并不拥有的 IP 地址，通常是已发生变化的局域网地址或属于另一个网络适配器的地址。
 
-**典型故障表现**
+**解决方法**
 
-企业团队成员使用集中发放的商业许可证密钥（License Key）激活软件，引擎启动进行许可证鉴权核销时抛出错误：`No sessions available`。
+1. 将 `transports.websocket_direct.host` 设置为计算机当前拥有的地址，或设置为 `0.0.0.0` 以监听所有地址。请参阅[传输通道 (Transports)](guides/transports.md#settings)。
+1. 在 Griptape Nodes Desktop 下，该地址来自其 **Direct Engine WebSocket URL** 设置，而非您的配置文件。请在[应用设置 (App Settings)](guides/desktop/app_settings.md) 中修改它。
 
-**核心诱发根因**
+## "cannot import name 'config' from 'griptape_nodes.cli.commands'" / `gtn` 无法启动 {: #cannot-import-name-config-from-griptape_nodesclicommands-gtn-wont-start }
 
-企业组织所采购的商业许可证包含固定数量的**并发席位池 (License Session Pool)**。席位从引擎拉起启动时被占用，直到引擎正常退出关机时才会被安全平滑释放。抛出 `No sessions available` 意味着席位池中的所有配额已被占满 —— 可能是由于全部成员正在正常使用，也可能是由于**死锁僵尸会话 (Stale Session)** 导致的：当某个用户的引擎异常崩溃、被任务管理器暴力强制结束、或断网后仍在后台脱机运行时，云端授权中心仍会认为该席位处于存活锁定状态（直到超时心跳自然失效）。
+**症状**
 
-**恢复与解决步骤**
+运行 `gtn` 时立即失败并报错：
 
-1. 首先排查本机是否存在先前异常崩溃残留的孤儿引擎进程（参考上文步骤终结它），正常终止进程会自动向授权中心发送席位释放信号；
-2. 如果席位依然处于死锁占用状态，企业组织管理员可登录[企业管理控制台 (Admin Dashboard)](enterprise/admin_dashboard.md#sessions)，打开 **Sessions** 弹窗，手动点击 **Release** 强制释放对应的僵尸会话，即刻腾出席位；
-3. 否则，等待僵尸会话自然超时失效 —— 当不再收到心跳续期请求时，云端席位会在几分钟后自动过期解冻。
+```
+ImportError: cannot import name 'config' from 'griptape_nodes.cli.commands' (unknown location)
+```
 
-!!! note "报错 `No session pool configured`？"
+**原因**
 
-    如果系统抛出的是 `No session pool configured`，说明你的企业组织尚未完成商业许可证会话池的初始化配置 —— 请直接联系企业内负责 Griptape Nodes 采购的系统管理员。
+通过 `uv tool` 安装的 Griptape Nodes 混入了来自两个不同版本的包，通常发生在升级未完整完成之后。
 
-## 编辑器画布黑屏或呈现全白无响应
+**解决方法**
 
-**典型故障表现**
+从头重新安装：
 
-编辑器窗口瞬间变为纯黑屏或纯白界面，该现象通常在计算机长时间处于休眠唤醒后，或经历短暂的网络断开重连后发生。
+```bash
+uv tool install --force --reinstall griptape-nodes
+```
 
-**恢复与解决步骤**
+## 在一台机器上运行多个引擎 {: #running-multiple-engines-on-one-machine }
 
-- 在编辑器中使用深度硬刷新：Windows/Linux 按 Ctrl+Shift+R，macOS 按 Cmd+Shift+R。强制硬刷新会彻底清空前端内存堆栈，并重新与后端计算引擎建立 WebSocket 长连接。
+**症状**
 
-## 节点库缺失、算子消失或串线报出其他引擎的错误
+当同一台机器上运行两个或更多引擎时，您会看到大量奇怪且看似无关的错误：请求被错误的引擎响应（或被响应两次）、不同编辑器会话之间的工作流和状态发生串扰、多个引擎在编辑器中看起来像同一个引擎、出现类似[上方地址已被占用](#address-already-in-use-the-engine-wont-start)的端口错误，或者出现类似[上方图像问题](#images-or-videos-arent-showing-in-the-editor)的媒体加载失败。
 
-**典型故障表现**
+**原因**
 
-- 节点侧边栏中没有展示任何可用节点库，或预期的核心节点（例如 Agent 智能体节点）无故消失；
-- 编辑器控制台弹出的报错信息，所指代的引擎标识或工作流名称与你当前正在操作的工程完全不符。
+这里叠加了两个独立的问题：
 
-**核心诱发根因**
+- **共享身份 (Shared identity)。** 当未设置 `GTN_ENGINE_ID` 时，在该机器上启动的每个引擎都会解析为同一个默认引擎身份。共享同一身份的引擎会监听相同的请求并共享相同的会话状态，因此它们都会尝试响应原本只发给其中一个引擎的请求。这正是产生大量古怪错误的原因。
+- **端口冲突 (Port conflicts)。** 第一个引擎占用了默认端口（例如静态文件服务器的 `8124`）；后续引擎会回退到其他端口，这会导致所有仍指向默认端口的功能中断。MCP 服务器不会自动回退端口：使用默认 `GTN_MCP_SERVER_PORT` 的第二个引擎会直接因 "Address In Use" 启动失败，因此请为它指定独立的 `GTN_MCP_SERVER_PORT`。
 
-通常源自以下几种可能：
+**解决方法**
 
-- **节点库加载过程受阻中断**：当某个自定义库在导入时遭遇致命故障（例如底层 Python 依赖缺失、节点源码文件存在语法错误或导入异常），该节点库包含的所有算子将被静默丢弃。**此时，引擎的底层日志是唯一的真相来源**。必须导出或查阅引擎日志，定位服务拉起时输出的精确异常堆栈；
-- **配置项“注册节点库清单”与预期脱节**：引擎仅会加载明确声明在 **Libraries To Register** 列表中的节点库（位于 **Configuration Editor $\rightarrow$ Libraries $\rightarrow$ Library Registration**，底层对应 `griptape_nodes_config.json` 中的 `app_events.on_app_initialization_complete.libraries_to_register` 字段）。如果目标库不在清单内、被手动拨至关闭状态，或配置路径已经失效，其节点自然不会展示；
-- 当前前端编辑器实际连接到了另一台远程工作站的引擎上，进而呈现了该远程引擎上的状态与报错。
+为每一个额外的引擎**分配各自独立的身份和独立的端口**：
 
-**恢复与解决步骤**
+```bash
+GTN_ENGINE_ID=second-engine \
+GTN_CONFIG_TRANSPORTS__WEBSOCKET_DIRECT__PORT=18126 \
+STATIC_SERVER_PORT=9000 \
+GTN_MCP_SERVER_PORT=9928 \
+gtn engine
+```
 
-1. **优先排查日志**：查看引擎启动加载节点库时打印的详细日志。日志中会准确标注报错的库名及具体崩溃根因。详见下文[导出引擎运行日志](#exporting-engine-logs)；
-2. 确认当前编辑器所连引擎的物理来源，避免跨机器多环境误连；
-3. 打开编辑器的 **Configuration Editor（配置编辑器）**，切换到 **Libraries** 视图，仔细检查 **Library Registration $\rightarrow$ Libraries To Register**。如果预期的库处于关闭状态或路径失效，重新修正配置，或通过 **Manage $\rightarrow$ Library Management $\rightarrow$ Add Library** 重新注册绑定。详见[节点库开关与移除指南](guides/libraries.md#toggling-and-removing-libraries)；
-4. 打开 **Libraries** 面板，将顶部筛选器切换为 **Errors**，排查未能成功安装或加载失败的异常库。详见[库已安装但看不到节点排查指引](guides/libraries.md#i-installed-the-library-but-i-dont-see-its-nodes)；
-5. 保持节点库版本处于最新：进入 **Manage $\rightarrow$ Library Management**，展开对应的节点库，点击 **Check for Updates**，有可用版本时点击 **Update**。若需更新引擎本体，请参阅 [FAQ](faq.md#how-do-i-update-griptape-nodes)。
+每个端口都必须与另一个引擎不同。其他传输通道设置请参阅[传输通道 (Transports)](guides/transports.md#settings)。
 
-## 报错 "failed to locate pyvenv.cfg" / 引擎崩溃无法拉起
+如果您并非有意运行多个引擎，请使用[上方媒体部分](#images-or-videos-arent-showing-in-the-editor)中的步骤查找并停止多余的引擎。
 
-**典型故障表现**
+## "No sessions available" —— 许可证用户的引擎无法启动 {: #no-sessions-available-the-engine-wont-start-for-license-users }
 
-在命令行尝试启动引擎时，控制台抛出致命异常并退出：
+**症状**
 
-```text
+您使用许可证进行了激活（而非通过 Griptape Cloud 登录），启动时引擎在许可证分配阶段失败，并报错 `No sessions available`。
+
+**原因**
+
+您的组织拥有固定数量的许可证会话池（席位）。只要引擎处于运行状态就会占用一个席位，并在引擎正常关闭时释放该席位。`No sessions available` 意味着池中的每个席位当前均被占用——可能是正常使用（所有人都在使用自己的席位），也可能是因为存在**陈旧僵尸会话 (stale session)**：崩溃、被强制终止或仍在后台孤立运行的引擎会一直占用（并续期）其席位。
+
+**解决方法**
+
+1. 使用[上方媒体部分](#images-or-videos-arent-showing-in-the-editor)中的步骤检查本机是否存在孤立的残留引擎（尤其是在崩溃或强制退出之后）。停止该进程即可释放您的席位。
+1. 如果某个席位被卡住，组织所有者可以释放它：在[管理看板 (Admin Dashboard)](enterprise/admin_dashboard.md#sessions) 中打开 **Sessions** 模态框，并对该陈旧会话点击 **Release** 以腾出席位。
+1. 否则，陈旧会话在过期后会自动释放——当停止续期后席位会超时释放，因此等待几分钟后再试同样有效。
+
+!!! note
+
+    另一个相关错误 `No session pool configured` 表示您的组织根本没有配置许可证会话池——请联系负责管理您 Griptape Nodes 许可证的管理员。
+
+## 编辑器黑屏或空白 {: #the-editor-is-black-or-blank }
+
+**症状**
+
+编辑器窗口变为黑屏或空白，通常发生在机器空闲或休眠之后，或者经历短暂的网络中断之后。
+
+**解决方法**
+
+- 按 Ctrl+Shift+R（Windows/Linux）或 Cmd+Shift+R（macOS）刷新编辑器。硬刷新会重新加载编辑器并重新连接到引擎。
+
+## 节点库或节点缺失，或看到来自另一个引擎的错误 {: #libraries-or-nodes-are-missing-or-you-see-errors-from-another-engine }
+
+**症状**
+
+- 没有显示任何节点库，或者您预期的某个节点（例如 Agent 节点）消失了。
+- 编辑器显示的错误引用了与当前所看内容不同的另一个引擎或工作流。
+
+**原因**
+
+通常由以下原因之一引起：
+
+- **某些问题阻止了节点库加载。** 当节点库加载失败时（缺少依赖项、节点文件损坏、导入错误等），其节点会静默消失。**此时日志是唯一的事实依据。** 请导出或打开引擎日志，查找启动时与节点库加载相关的错误。
+- **Libraries To Register 设置与预期不符。** 引擎只会加载 **Libraries To Register** 设置（位于 **Configuration Editor → Libraries → Library Registration**，在 `griptape_nodes_config.json` 中存储为 `app_events.on_app_initialization_complete.libraries_to_register`）中列出的节点库。如果某个节点库不在该列表中、被关闭，或其条目已失效，它的节点就不会显示。
+- 您也可能只是连接到了与预期不同的另一个引擎，编辑器显示的是那个引擎的节点库和错误。
+
+**解决方法**
+
+1. **首先检查日志。** 查找启动期间加载节点库时输出的错误。报告的错误通常会指明节点库名称及其失败原因。请参阅[导出引擎日志](#exporting-engine-logs)。
+1. 确认编辑器连接到的是哪个引擎。如果您在多台机器上运行了引擎，编辑器可能连接到了错误的引擎。
+1. 打开 **Configuration Editor**，前往 **Libraries** 视图，检查 **Library Registration → Libraries To Register**。如果您需要的节点库缺失、被关闭或指向失效位置，请修正该条目，或通过 **Manage → Library Management → Add Library** 重新添加该节点库。请参阅[启用、禁用与移除节点库](guides/libraries.md#toggling-and-removing-libraries)和[安装节点库](guides/editor/managing_models_and_libraries.md#installing-a-library)。
+1. 在 **Libraries** 面板中将过滤器设置为 **Errors**，检查安装或加载失败的节点库。请参阅[“我安装了节点库但看不到它的节点”](guides/libraries.md#i-installed-the-library-but-i-dont-see-its-nodes)。
+1. 确保您的节点库保持最新。打开 **Manage → Library Management**，展开对应节点库并点击 **Check for Updates**，有可用更新时点击 **Update**。请参阅[更新节点库](guides/editor/managing_models_and_libraries.md#updating-a-library)。若要更新引擎本身，请参阅 [FAQ](faq.md#how-do-i-update-griptape-nodes)。
+
+## "failed to locate pyvenv.cfg" / 引擎无法启动 {: #failed-to-locate-pyvenvcfg-the-engine-wont-start }
+
+**症状**
+
+启动时，引擎无法启动并报错：
+
+```
 failed to locate pyvenv.cfg: The system cannot find the file specified.
 ```
 
-**核心诱发根因**
+**原因**
 
-先前的反安装或更新操作未能完整结束，导致 Griptape Nodes 底层绑定的 Python 虚拟环境处于残缺破损状态。
+先前的卸载操作未完全完成，导致 Griptape Nodes 的虚拟环境处于损坏状态。
 
-**恢复与解决步骤**
+**解决方法**
 
-1. 重新执行反安装指令以彻底清除损坏的虚拟环境：
+1. 再次卸载 Griptape Nodes 以清除损坏的安装：
 
     ```bash
     griptape-nodes self uninstall
     ```
 
-    由于虚拟环境已经破损，`griptape-nodes` 本身可能也会因环境缺失而无法拉起。如果执行卸载时同样报此错误，请按照[彻底卸载指南](uninstalling.md#manual-engine-install)中的说明，通过命令行手动删除配置与虚拟环境文件夹；
+    由于 `griptape-nodes` 命令本身也是在该虚拟环境中运行的，损坏的虚拟环境可能也会阻止 `griptape-nodes` 启动。如果在尝试卸载时遇到相同的错误，请按照[卸载 Griptape Nodes (Uninstalling Griptape Nodes)](uninstalling.md#manual-engine-install) 中的步骤手动移除安装文件。
 
-2. 按照[安装部署指引](installation.md)重新安装全新纯净的引擎。
+1. 按照[安装指南 (installation)](installation.md) 重新安装。
 
-## 报错 "Attempted to create a Flow with a parent 'None'"（通常无害）
+## "Attempted to create a Flow with a parent 'None'" / 通常无害 {: #attempted-to-create-a-flow-with-a-parent-none-usually-harmless }
 
-**典型故障表现**
+**症状**
 
-在加载或编排构建工作流画布时，控制台偶发弹出警告：
+您会看到此错误，通常出现在加载或构建工作流时：
 
-```text
+```
 Attempted to create a Flow with a parent 'None', but no parent with that name could be found.
 ```
 
-**核心诱发根因**
+**原因**
 
-这是一个已知的前端画布拓扑图初始化偶发告警。在绝大多数实际业务场景中，它是完全无害的良性提示，不会对工作流的求值与计算执行造成任何实质性影响。
+一个已知的偶发性错误。在几乎所有情况下它都是无害的，不会影响您的工作。
 
-**恢复与解决步骤**
+**解决方法**
 
-1. 在多数情况下直接忽略该提示，继续推进正常创作即可；
-2. 如果该提示阻塞了界面操作，重启计算引擎即可消除；
-3. 如果你在特定的操作步骤下稳定重现此提示，欢迎向我们[提交 Issue 缺陷报告](https://github.com/griptape-ai/griptape-nodes/issues/new?template=bug_report.yml&title=Attempted%20to%20create%20flow%20with%20a%20parent%20%27None%27)，附上触发该现象的操作上下文以协助我们持续完善系统。
+1. 通常可以忽略它并继续工作。
+1. 如果它阻碍了您的操作，重启引擎即可消除。
+1. 如果您能够稳定复现该问题，非常感谢您[提交缺陷报告](https://github.com/griptape-ai/griptape-nodes-engine/issues/new?template=bug_report.yml&title=Attempted%20to%20create%20flow%20with%20a%20parent%20%27None%27)并附上触发该问题的上下文背景。
 
-## 报错 "ssl.SSLCertVerificationError" / 引擎拒绝运行
+## "ssl.SSLCertVerificationError" / 引擎无法运行 {: #sslsslcertverificationerror-the-engine-wont-run }
 
-**典型故障表现**
+**症状**
 
-启动 Griptape Nodes 时，控制台弹出如下 SSL 证书校验崩溃：
+当您尝试运行 Griptape Nodes 时，看到：
 
-```text
+```
 ssl.SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1000)
 ```
 
-**核心诱发根因**
+**原因**
 
-宿主机操作系统上当前安装的 Python 环境缺失根受信任 SSL 证书链，导致 Python 无法发起任何基于 HTTPS 的加密安全连接。
+您机器上的 Python 安装环境无法访问经验证的 SSL 证书。
 
-**恢复与解决步骤**
+**解决方法**
 
-1. 前往 [python.org 官方下载页](https://www.python.org/downloads/) 重新下载安装官方 Python 安装包（Griptape Nodes 要求运行在 Python 3.12 环境）；
-2. 在安装向导末尾，务必勾选并执行 **Install Certificates**（安装系统证书链）；
-    - 若在 macOS 上安装后依然报错，在终端中直接运行官方证书注入脚本：`/Applications/Python\ 3.12/Install\ Certificates.command`。
+1. 使用 [python.org](https://www.python.org/downloads/) 安装程序重新安装 Python。Griptape Nodes 需要 Python 3.12。
+1. 在安装结束时，选择 **Install Certificates**。
+    - 如果安装程序未提供该选项，请运行 `/Applications/Python\ 3.12/Install\ Certificates.command`。
 
-## 导出引擎运行日志与全量诊断包 (Exporting Engine Logs)
+## 导出引擎日志 (Exporting engine logs) {: #exporting-engine-logs }
 
-在向官方反馈缺陷或自行排查复杂底层错误时，计算引擎的运行日志通常是第一道核心排查线索。然而单纯的几行日志往往很难还原案发现场 —— 当时动态加载了哪些外部库、生效的底层配置参数是什么、相关的模型凭据是否注入到位，均对故障定位至关重要。使用官方提供的**系统全量诊断包 (Diagnostics Bundle)**，即可一键自动化将上述所有关键证据打包归档。
+当您报告问题（或自行深入排查问题）时，引擎日志通常是首先要查看的内容。不过，仅凭日志本身往往难以说明全部情况——加载了哪些节点库、哪些设置处于生效状态以及设置了哪些 API 密钥同样重要。诊断包（diagnostics bundle）可以一步收集所有这些信息。
 
-### 命令行一键生成全量诊断包
+### 一次性收集所有信息 {: #collecting-everything-at-once }
 
-**系统诊断包 (Diagnostics Bundle)** 是一个高压缩率的 `.zip` 归档包，内部结构完整规范：
+**诊断包 (diagnostics bundle)** 是一个包含以下内容的 zip 压缩文件：
 
-| 诊断包内部文件 | 包含的核心关键技术线索 |
-| :--- | :--- |
-| `logs/*.log` | 本地磁盘留存的引擎轮转物理日志文件（按时间由新到旧排列，最顶层覆盖打包时的当前会话） |
-| `logs/session.log` | 引擎仅存在于内存中的最新会话实时日志（仅在磁盘未配置日志写入时生成） |
-| `report.json` | 包含运行的引擎版本、操作系统硬件架构、生效的完整配置项，以及每个项目和节点库的加载状态报告 |
-| `doctor.json` | 运行 [`doctor`](reference/command_line_interface.md#doctor) 深度健康巡检的结果：精准标注潜在隐患及针对性修复建议 |
-| `workflow/` | 当前画布中最后一次保存的工作流拓扑定义文件（仅在由前端编辑器触发生成诊断包时包含） |
-| `manifest.json` | 上述文件的全局校验索引，并附带出于安全考量所自动脱敏的内容总数清单 |
-| `README.md` | 面向技术工程师的诊断包全局内容解读说明书 |
+| 包内文件           | 为查看者提供的信息                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------ |
+| `logs/*.log`       | 保存在磁盘上的日志文件，按时间由新到旧排列。最上面的文件涵盖您生成诊断包时的当前会话 |
+| `logs/session.log` | 引擎在本次会话中记录在内存中的所有内容。仅当没有任何日志写入日志文件时才会包含       |
+| `report.json`      | 运行的引擎版本、所在机器、生效的设置，以及每个节点库和项目加载时的状态               |
+| `doctor.json`      | [`doctor`](reference/command_line_interface.md#doctor) 健康检查结果：存在什么问题以及每项问题的处理方法 |
+| `workflow/`        | 当前打开的工作流（最后一次保存的状态）。仅当从编辑器生成诊断包时才会包含             |
+| `manifest.json`    | 上述所有文件的清单，以及出于安全考虑被移除的所有内容的计数                           |
+| `README.md`        | 针对以上所有内容的通俗说明指南                                                       |
 
-在终端中执行以下命令即可一键捕获：
+生成诊断包：
 
 ```bash
 gtn diagnostics collect
 ```
 
-通过上述 CLI 命令生成的诊断包内部不包含 `workflow/` 文件夹（因为该命令在后台独立启动了一个临时审查引擎，其未打开任何具体工作流画布）。如果你需要一并将当前出现异常的工作流拓扑结构纳入诊断包，请直接在图形化编辑器界面中生成。
+通过这种方式生成的诊断包不包含 `workflow/` 文件夹：因为该命令会启动一个独立的引擎，而该引擎没有打开任何工作流。若要包含您正在编辑的工作流，请改为从编辑器中生成诊断包。
 
-该命令默认在当前终端目录下生成名为 `griptape-nodes-diagnostics-<version>-<timestamp>.zip` 的归档文件。你也可以通过 `--output` 指定生成路径（例如直接保存至桌面）：
+该命令会在当前目录下写入 `griptape-nodes-diagnostics-<version>-<timestamp>.zip`。若要将其保存到更容易找到的位置：
 
 ```bash
 gtn diagnostics collect --output ~/Desktop
 ```
 
-你只需将该压缩包直接附在 GitHub Issue 缺陷报告中即可。**该操作绝对不会向任何外部公网自动上传数据** —— 诊断包仅在本地生成，是否分享以及分享给谁完全由你自主掌控。
+将该文件附加到您的缺陷报告中即可。系统不会自动上传任何内容——诊断包写入在您的本机上，是否分享完全由您决定。
 
-!!! note "隐私安全脱敏机制与分享前核对提示"
+!!! note "哪些内容会被移除，以及分享前需要检查什么"
 
-    诊断包由本地引擎负责打包生成。引擎由于知悉自身加载的 API Key，因此会自动扫描并过滤所有收集的文件，对所有识别出的 API Key、长 Token 以及密码形态的机密进行强制清除；当前用户主目录统一重写为 `~`，真实系统用户名重写为 `<user>`（如果你希望保留真实路径以排查绝对路径问题，可追加 `--show-identity` 参数）。所有被脱敏的内容均会被统一标记为 `<redacted>`，并在 `manifest.json` 中清晰记录总数。
+    诊断包由引擎写入，引擎知道自己的 API 密钥，因此它会搜索所收集的每一个文件并将这些密钥连同任何具有凭证格式的内容一并移除。主目录路径会替换为 `~`，您的用户名会替换为 `<user>`；如果您希望保留它们，可传入 `--show-identity`。所有被移除的内容都会显示为 `<redacted>`，且 `manifest.json` 会统计每一处移除，从而能够区分本来就为空的设置与被隐藏的设置。
 
-    但需要特别注意的是：对于任何未遵循通用凭证模式的隐蔽机密（例如直接打在文本节点输入框中的明文密码、或某个第三方扩展库以非标准私有格式打入自身日志的私有 Token），自动脱敏系统可能无法做到 100% 盲测识别。在将诊断包公开发布到开源 Issue 等公共讨论区之前，强烈建议先打开压缩包内的 `logs/` 目录以及工作流文件粗略审查一番。
+    它无法找到的是从未告知过引擎且不具备标准凭证格式的机密信息——例如输入到节点文本字段中的密码，或某个节点库以自有格式写入其自身日志中的令牌。在将诊断包附加到任何公开位置之前，请先快速浏览 `logs/` 下的文件和工作流文件，因为保留下来的内容取决于您机器上原有的内容。
 
-如果你仅仅希望在终端中快速查看系统健康状况，无需导出归档文件，可直接运行深度体检命令：
+如果您只需要查看健康检查结果而不需要生成待发送的文件，请运行：
 
 ```bash
 gtn doctor
 ```
 
-控制台会即时打印出一张规整的系统体检诊断表，并针对每一项潜在隐患给出针对性的修复建议。
+它会打印出一张检查结果表格，并为任何需要处理的项目提供修复方法。
 
-### 从桌面端应用程序界面导出日志
+### 从桌面应用程序导出 {: #from-the-desktop-application }
 
-桌面应用程序为其纳管的本地引擎维护着独立的持久化日志文件，并且支持根据**时间范围 (Time Range)** 定向切片导出，而不仅局限于当前会话。当系统故障发生于数小时前、或历经了多次引擎重启时，这种定向切片提取尤为高效实用：
+桌面应用程序为其管理的本地引擎保留独立的日志文件，并且可以按时间范围导出日志，而不仅限于当前会话。当问题发生在一段时间之前或跨越了引擎重启时，这尤其有用。
 
-1. 点击桌面应用顶部导航栏中的 **Engine** 状态按钮，展开引擎快捷弹窗；
-2. 在 **Managed Engine** 区域下方，点击 **Logs** 唤起引擎运行日志窗口；
-3. 点击窗口中的 **Export** 按钮；
-4. 在弹出的 **Export Logs** 对话框中进行选择：
-    - **Current Engine Session** —— 导出自当前引擎最近一次拉起至今的完整日志；
-    - **Time Range** —— 定向导出指定时间区间内的日志切片，可灵活指定 **From** 开始时间以及 **To** 结束时间（或直接勾选 **Now**）。在故障刚刚重现后，定向导出最近 30 分钟的日志往往比导出全量历史文件更加干净聚焦；
-5. 选择保存路径，将其导出为标准的 `.txt` 文本文件。
+1. 点击顶部标题栏中的 **Engine**（显示引擎状态的按钮）以打开引擎弹出框。
+1. 在 **Managed Engine** 下方，点击 **Logs** 打开引擎日志窗口。
+1. 点击 **Export**。
+1. 在 **Export Logs** 对话框中，选择：
+    - **Current Engine Session** —— 自引擎上次启动以来的日志。
+    - **Time Range** —— 特定时间戳之间的日志，可设置 **From** 时间以及 **To** 时间或勾选 **Now** 复选框。当问题刚刚发生时，导出最近半小时左右的日志通常比导出整个会话更有用。
+1. 选择 `.txt` 文件的保存位置。
 
-!!! note "日志导出权限提示"
+!!! note
 
-    导出日志功能依赖桌面端 [应用设置 (App Settings)](guides/desktop/app_settings.md#logging-and-diagnostics) 中的 **Write engine logs to file** 配置开关。该选项默认保持开启；若界面中的 **Export** 按钮呈灰色置灰状态，请点击旁边的 **Manage** 超链接快捷跳转开启该选项。
+    导出功能需要启用桌面应用程序[应用设置 (App Settings)](guides/desktop/app_settings.md#logging-and-diagnostics) 中的 **Write engine logs to file** 设置。该设置默认启用；如果 **Export** 按钮处于禁用状态，请使用其旁边的 **Manage** 链接跳转到该设置项。
 
-### 从命令行终端实时查阅与捕获日志
+### 从终端获取 {: #from-the-terminal }
 
-如果你是通过命令行终端手动拉起引擎（运行 `gtn` 或 `gtn engine`），引擎的实时运行日志将直接源源不断输出到当前控制台中。你可以直接在终端中回滚翻阅并拷贝所需的异常堆栈片段。
+如果您手动运行引擎（使用 `gtn` 或 `gtn engine`），日志会直接打印到该终端中。向上滚动并从那里复制相关部分即可。
 
-此外，计算引擎本身会在后台自动落盘物理日志文件。每个引擎进程会在系统标准数据目录 `<XDG_DATA_HOME>/griptape_nodes/logs` 下写入日志文件，单文件达到 10 MB 时自动进行滚动切分，并自动清理超过 7 天未被修改的历史旧文件。该行为由以下三个底层配置项统一治理：`logging.log_to_file`、`logging.log_directory` 以及 `logging.log_retention_days`（详见[系统底层配置手册](reference/configuration_reference.md)）。上文介绍的 `gtn diagnostics collect` 命令会自动归档捕获这些物理文件。
+引擎也会保留自己的日志文件，因此您不必非得在终端仍打开时捕捉问题。每个引擎进程都会在引擎状态目录（`<XDG_STATE_HOME>/griptape_nodes`，或者设置了 `GTN_ENGINE_STATE_DIR` 时对应的路径）的 `logs` 文件夹中写入一个文件，在达到 10 MB 时进行滚动切分，并删除一周内未被修改过的文件。有三个设置项控制此行为：`logging.log_to_file`、`logging.log_directory` 和 `logging.log_retention_days`（请参阅[配置参考 (Configuration Reference)](reference/configuration_reference.md)）。`gtn diagnostics collect` 会为您收集这些文件。
 
-若默认的运行日志粒度过粗、不足以定位深度代码隐患，你可以随时提升日志详细等级：进入配置编辑器（**Settings $\rightarrow$ All Settings**），检索 "log level"，将其调整为 `DEBUG` 级别，然后再次复现故障以捕获深度追踪堆栈（详见[在编辑器中修改配置](guides/configuration.md#editing-settings-in-the-editor)）。在无图形界面的无头（Headless）运行环境下，可以直接通过环境变量在启动时强制指定：
+如果日志显示的细节不够充分，可以提高引擎的日志级别：打开配置编辑器（**Settings → All Settings**），搜索 "log level"，将其设置为 `DEBUG`，然后复现问题（请参阅[在编辑器中编辑设置](guides/configuration.md#editing-settings-in-the-editor)）。在未连接编辑器的无头（headless）模式下运行时，可以通过环境变量进行设置：
 
 ```bash
 GTN_CONFIG_LOG_LEVEL=DEBUG gtn
 ```
 
-!!! tip "内存日志缓冲区保护机制"
+!!! tip
 
-    计算引擎会在物理内存中始终驻留最新的 5,000 行实时日志。因此，即使你的系统全局禁用了向磁盘写入日志文件，在故障发生后立即执行诊断包打包，依然能通过内存捕获这部分现场证据（存为 `logs/session.log`）。而当磁盘写入正常开启时，打包工具会自动采用包含更长历史周期的物理日志文件。无论采用何种形式，日志输出粒度均受当时设置的 Log Level 控制，因此在排查复杂疑难杂症前，建议提前将日志级别切换至 `DEBUG`。你可以通过 `logging.session_log_buffer_lines` 自主配置内存缓冲区的最大行数上限。
+    引擎会在内存中保留最近 5,000 行日志，因此即使关闭了日志文件写入，在问题发生后立即生成诊断包也能捕获到现场日志——它们会作为 `logs/session.log` 打包进来。当引擎写入了日志文件时，该文件中已经包含了相同的行以及更多内容，因此诊断包会直接打包该日志文件而省略 `session.log`。无论哪种情况，日志行都只包含当前日志级别所允许记录的内容，因此如果您需要调试细节，请在复现问题之前将日志级别设置为 `DEBUG`。`logging.session_log_buffer_lines` 用于控制内存中保留的行数。

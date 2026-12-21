@@ -1,66 +1,72 @@
-# Display EXR Part 算子节点
+# Display EXR Part {: #display-exr-part }
 
-**将指定的 EXR 图层分块 (Part) 经过曝光增益与色调映射（或专业 OCIO 色彩管理）解算渲染为标准的 8 位 sRGB（或 RGBA）PNG 图像。**
+**将 EXR 部件 (part) 渲染为带有曝光控制以及显示变换或 OCIO 色彩管理的 8 位 RGB（或 RGBA）PNG 图像。**
 
 算子所属分类：`EXR`
 
 ---
 
-## 核心速查 (TL;DR)
+## 核心速查 (TL;DR) {: #tldr }
 
-- 接收来自 [Load EXR](load_exr.md) 节点的 `EXRPartArtifact` 强类型资产凭据，自动嗅探并提取该 Part 中的红绿蓝基础通道，最终写入 `ImageUrlArtifact` 图像资产供画布与下游节点即刻预览；
-- 提供两种截然不同的色彩空间处理模式：`basic`（纯本地曝光调节点 + filmic/linear 色调映射曲线）与 `ocio`（接入 `OCIOColorParamsArtifact` 凭据，全面驱动工业级 Display-View 真实转换）；
-- 若当前分块中包含 Alpha 通道（`A`），系统会自动将其保留在输出图像中，生成带透明通道的 RGBA PNG；
-- 节点执行完毕后，属性面板常驻 **Open in external viewer** 按钮，支持直接调起外部专业播放器进行原始 16/32 位浮点数据的实况像素审查。
+- 接收来自 [Load EXR](load_exr.md) 或 [Read EXR](read_exr.md) 的 `EXRPartArtifact`，自动选择 RGB 显示通道，并写出可在画布中预览的 `ImageUrlArtifact`。
+- 两种色彩模式：`basic`（曝光加 `sRGB`、`rec709`、`rec1886` 或 `raw` 显示变换）和 `ocio`（已连接的 `OCIOColorParamsArtifact` 驱动 OCIO 显示-视图变换）。
+- 当部件中存在 Alpha 通道 (`A`) 时，会自动包含 Alpha 通道。
+- 节点运行后，可通过 **Open in external viewer** 按钮在配置的 HDR 查看器中打开源 EXR（请参阅[算子库全局设置 (Library settings)](index.md#library-settings)）。
 
 ---
 
-## 典型工作流编排拓扑
+## 典型工作流编排拓扑 {: #typical-workflow-position }
 
 ```text
-[Load EXR 节点] → [Display EXR Part 节点] → (标准 ImageUrlArtifact 输出端 / 下游图像处理节点)
+Load EXR → [Display EXR Part] → (image output)
 ```
 
+## 节点预览 {: #node-preview }
+
+<!-- TODO: add ../assets/display-exr-part.png screenshot -->
+
 ---
 
-## 输入端口规范 (Inputs)
+## 输入端口规范 (Inputs) {: #inputs }
 
-| 端口名称 | 数据类型 | 是否必填 | 详细功能与业务规范说明 |
+| 名称 | 类型 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `part` | `EXRPartArtifact` | 是 | 来自 [Load EXR](load_exr.md) 的待渲染分层对象。底层数据默认按场景线性 (Scene-linear) 高动态范围浮点数处理，不预先做色域裁切。 |
-| `exposure` | `float` | 否 | 曝光增益补偿值（单位为摄影 EV 档位，范围为 `[-10.0, +10.0]`，出厂默认值为 `0.0`），在执行色调映射或 OCIO 转换前施加于像素值之上。 |
-| `color_params` | `OCIOColorParamsArtifact` | 否 | 来自 [OCIO Color Parameters](../opencolorio/ocio_color_parameters.md)。当 `color_mode` 被设定为 `ocio` 时，该端口为**强制必填项**。 |
+| `part` | `EXRPartArtifact` | 是 | 要渲染的 EXR 部件。假定为场景线性 (scene-linear) HDR 数据；不应用色域裁剪。 |
+| `exposure` | `float` | 否 | 在显示变换或 OCIO 变换之前应用的曝光值（以 EV 档位为单位）。范围为 −10 到 +10，默认值为 `0.0`。 |
+| `color_params` | `OCIOColorParamsArtifact` | 否 | 来自 [OCIO Color Parameters](../opencolorio/ocio_color_parameters.md)。当 `color_mode` 为 `ocio` 时必填。 |
 
 ---
 
-## 输出端口矩阵 (Outputs)
+## 输出端口矩阵 (Outputs) {: #outputs }
 
-| 端口名称 | 数据类型 | 详细功能与业务规范说明 |
-| :--- | :--- | :--- |
-| `image` | `ImageUrlArtifact` | 8 位 sRGB 或 RGBA 格式的标准 PNG 图像，可直接在节点预览框中交互缩放并连入后续图像算子。 |
-| `output_file` | `str` | 生成的临时 PNG 预览图在操作系统磁盘上的绝对物理路径。 |
-
----
-
-## 属性参数调优 (Parameters)
-
-| 参数名称 | 数据类型 | 默认值 | 详细业务功能与调优说明 |
-| :--- | :--- | :--- | :--- |
-| `color_mode` | 下拉枚举 (`basic \| ocio`) | 安装了 OCIO 库时默认为 `ocio`，否则为 `basic` | `basic` 采用快速的纯数学局部色调映射；`ocio` 则完全受控于所连的 OpenColorIO 色彩配置文件。 |
-| `tone_mapping` | 下拉枚举 (`filmic \| linear`) | `filmic` | 仅在 `color_mode` 为 `basic` 时显现。`filmic` 采用高动态影视级的 Narkowicz 2015 胶片响应曲线；`linear` 则直接将线性浮点数暴力钳位（Clamp）至 `[0, 1]`。在 `ocio` 模式下自动隐形。 |
+| 名称 | 类型 | 说明 |
+| ------- | ------------------ | ------------------------------------------------------------------------------------------ |
+| `image` | `ImageUrlArtifact` | 使用所选显示变换编码的 8 位 RGB 或 RGBA PNG，用于在画布中显示。 |
 
 ---
 
-## 避坑技巧与最佳实践 (Tips & pitfalls)
+## 属性参数调优 (Parameters) {: #parameters }
 
-- **OCIO 模式下务必连入色彩参数凭证**：若将 `color_mode` 设为 `ocio` 却未连接 `color_params` 端口，节点会立即抛出阻断异常。在缺乏 OCIO 配置的轻量工程中，请主动切换回 `basic` 模式。
-- **默认假设像素为场景线性 (Scene-linear)**：底层解算引擎默认输入数据为线性物理量。若你加载的 EXR 在早期制作环节中被错误编码为了对数 (Log) 或显示相关色彩，请务必启用 OCIO 模式并在上游正确指定 `source_colorspace`（如 `compositing_log`）。
-- **OCIO 转换绝不发生隐性降级**：若 OCIO 配置文件损坏或视图变换不匹配，系统会直接报错以暴露管线问题，绝不发生静默回退至 basic 曲线的非受控降级行为，确保影视资产色彩的一致性与严谨性。
+| 名称 | 类型 | 默认值 | 说明 |
+| --------------------- | ---------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `color_mode` | `basic \| ocio` | 如果已安装 OpenColorIO 算子库则为 `ocio`，否则为 `basic` | `basic` 使用本地显示变换；`ocio` 使用已连接的 `OCIOColorParamsArtifact`。 |
+| `tone_mapping` | `sRGB \| rec709 \| rec1886 \| raw` | `sRGB` | 当 `color_mode` 为 `basic` 时的显示变换。请参阅 [OpenColorIO 集成](index.md#opencolorio-integration)。在 `ocio` 模式下隐藏。 |
+| `embed_color_profile` | `bool` | `false` | 嵌入指明该显示变换的 ICC 配置文件，以便支持色彩管理的查看器正确显示 `rec709`/`rec1886`/`raw`。在 `ocio` 模式下隐藏。 |
+| `output_file` | `str` | `display_exr.png` | 保存的目标文件名，会解析到项目的输出位置。保存位置由 `image` 携带。 |
 
 ---
 
-## 推荐延伸阅读
+## 避坑技巧与最佳实践 (Tips & pitfalls) {: #tips-pitfalls }
 
-- [Load EXR 算子节点](load_exr.md) — 负责输出 `part` 资产凭据
-- [Display EXR Channel 算子节点](display_exr_channel.md) — 自由拼装任意物理通道并进行监视
-- [OCIO Color Parameters 算子节点](../opencolorio/ocio_color_parameters.md) — 负责提供专业的 `color_params` 色彩转换参数
+- **OCIO 模式需要连接 `color_params`。** 如果未连接，节点会明确报错失败——如果您没有 OCIO 配置，请将 `color_mode` 切换为 `basic`。
+- **假定数据为场景线性 (scene-linear)。** 不会应用输入色域转换；如果您的 EXR 存储的是显示参考 (display-referred) 或对数 (log) 数据，请使用 OCIO 模式并指定正确的源色彩空间。
+- **OCIO 错误会明确抛出。** 损坏的配置文件或无效的显示/视图会使节点报错失败，而不会静默回退到基础模式。
+- **基础模式会裁切高于 1.0 的值。** 显示变换不会对高光进行色调映射；请降低 `exposure`，或使用 OCIO 模式以获得色调映射视图。
+
+---
+
+## 推荐延伸阅读 {: #see-also }
+
+- [Load EXR](load_exr.md) · [Read EXR](read_exr.md) — 提供 `part` 输入。
+- [Display EXR Channel](display_exr_channel.md) — 改为从单个通道组装显示图像。
+- [OCIO Color Parameters](../opencolorio/ocio_color_parameters.md) — 提供 `color_params` 输入。

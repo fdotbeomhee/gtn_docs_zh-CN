@@ -1,144 +1,153 @@
-# 发布与打包工作流 (Publishing a Workflow)
+# 发布工作流 (Publishing a workflow) {: #publishing-a-workflow }
 
-“发布 (Publishing)”能够将一个已保存的工作流转换为一个高度自洽、独立可运行的完整分发包（Bundle）——其中包含了工作流拓扑、其所引用的所有算子库、锁定的 Python 依赖环境、系统配置以及所需的多媒体资产——并将其精准递送分发至能够运行它的宿主目标：本地磁盘上的独立目录、Griptape Cloud 上的云端 Structure 结构体，或是 Foundry Nuke 影视合成软件内部的动态 Gizmo 节点。
+发布 (Publishing) 会将已保存的工作流转换为一个自包含的打包产物 (bundle)——包含工作流本身以及它所需的节点库、Python 依赖项、配置和文件——并将其交付到可以运行的地方：磁盘上的文件夹或 Foundry Nuke 内部的 gizmo。负责打包和交付该产物的组件称为*发布器 (publisher)*，每个目标平台都有其专属的发布器。
 
-负责打包与递送这个分发包的核心组件称为 **发布器 (Publisher)**，不同的发布目标拥有专属的发布器实现。
+每个发布器都遵循相同的生命周期，并以相同的方式发现依赖项。本页先介绍这些通用的共享行为，然后再说明各个发布器的不同之处。如果您发布的工作流缺少它所加载的媒体文件（图像、音频片段、视频或文本文件），请直接跳至[静态文件：确保将其打包](#static-files-making-sure-they-get-bundled)。
 
-所有发布器均遵循高度统一的生命周期与依赖发现算法。本文档首先解析通用的发布流程与底层打包机制，随后深入各发布器的专属特性。若你在发布后发现工作流缺少了某些媒体素材文件（图片、音频、文本），请直接跳转查阅 [静态资产文件：确保其被正确打包](#static-files-making-sure-they-get-bundled)。
+## 发布器 (Publishers) {: #publishers }
 
----
+发布机制内置于引擎中，但具体的发布器来自各个节点库。任何节点库都可以注册发布器，因此您看到的列表取决于安装了哪些节点库。Griptape 官方提供以下发布器：
 
-## 官方发布器生态 (Publishers)
+| 发布器                | 提供方                 | 工作流的去向                                                               |
+| --------------------- | ---------------------- | -------------------------------------------------------------------------- |
+| **Publish To Folder** | Griptape Nodes Library | 磁盘上的一个自包含文件夹，您可以无头 (headlessly) 运行它。                 |
+| **Publish To Nuke**   | Foundry Nuke Library   | 安装到 Foundry Nuke 安装目录中的版本化 `.gizmo`，可直接从 Nuke 的 UI 运行。 |
 
-工作流发布能力直接内置于执行引擎内核中，但具体的发布器是由各个算子库按需注册注入的。因此，界面上可见的发布选项取决于当前环境中安装了哪些算子库。官方预置了以下核心发布器：
+发布时，您可以选择要使用的发布器。每个发布器自行决定需要您提供哪些选项——Publish To Folder 会询问输出目录；Publish To Nuke 会询问要安装到哪个 Nuke 安装环境和 gizmo 目录中，以及是更新现有版本还是发布新版本。
 
-| 发布器名称 | 提供来源库 | 工作流最终交付分发的目标形态 |
-| :--- | :--- | :--- |
-| **Publish To Folder (发布到本地文件夹)** | Griptape Nodes 官方标准库 | 本地磁盘上的一个全自洽目录，支持在无图形界面的服务器或命令行中静默无头运行。 |
-| **Griptape Cloud (发布至云端)** | Griptape Cloud 官方云库 | 部署为 Griptape Cloud 上的生产级云端 Structure，支持远程 Webhook 触发与跨服务 API 混编。 |
-| **Publish To Nuke (发布至 Foundry Nuke)** | Foundry Nuke 官方集成库 | 封装为带版本号的 `.gizmo` 资产，一键安装至 Nuke 影视后期合成软件中，供合成师直接在 Nuke 界面中交互调用。 |
+## 发布之前 (Before you publish) {: #before-you-publish }
 
-触发发布时，你可以自由选择所需的发布器。每个发布器会在弹窗中要求你提供对应的部署参数——例如 **Publish To Folder** 要求指定落盘目标目录；**Griptape Cloud** 从已绑定的云端存储桶与工作流内的 Griptape Cloud Start Flow 节点读取配置；**Publish To Nuke** 则要求指定目标 Nuke 安装目录、Gizmo 脚本路径以及是覆盖旧版还是发布全新版本。
+**Publish Workflow** 按钮位于顶部工具栏最右侧、侧边栏面板上方（紧邻引擎状态指示器）。这是一个全局编辑器操作——无论您最终在对话框中选择哪个节点库或发布器，该按钮及其位置都保持不变。
 
----
+![位于顶部工具栏最右侧、侧边栏面板上方、紧邻引擎状态指示器的 Publish Workflow 按钮](../assets/img/publishing/publish-workflow-button.png)
 
-## 发布前准备事项
+- **您的工作流必须至少保存过一次**，以便在磁盘上拥有对应的文件。任何未保存的更改都会在发布时自动保存，因此您无需在发布前手动再保存一次——但从未保存过的工作流没有文件路径，必须先保存一次才能发布。
+- **选择发布器。** 根据您希望工作流交付到的目标位置选择对应的发布器（见上表）。如果只有一个节点库提供了发布器，系统会自动为您选中它。
+- **填写发布器选项。** 发布对话框会显示所选发布器要求的各个字段——例如 Publish To Folder 的输出目录。在可能的情况下，这些字段会自动预填您上次发布时填写的值。
 
-在编辑器顶部工具栏的最右侧、侧边栏面板上方（紧邻引擎运行状态指示灯），常驻着 **Publish Workflow**（发布工作流）按钮。这是一个全局顶层操作——无论最终在弹窗中选择哪一个发布器，均由此按钮唤起：
+## 发布时会发生什么 (What happens when you publish) {: #what-happens-when-you-publish }
 
-![顶部工具栏最右侧、侧边栏上方紧邻引擎状态指示灯的 Publish Workflow 按钮](../assets/img/publishing/publish-workflow-button.png)
-
-1. **工作流必须在本地至少保存过一次**：确保其在磁盘上拥有对应的真实工程文件路径。发布时引擎会自动将所有未保存的最新修改同步刷盘，因此无需在点击发布前刻意手动保存；但若是一个从未命名的全新工作流，因缺失磁盘路径，必须先保存一次方可唤起发布；
-2. **选择目标发布器**：在弹窗下拉列表中选择发布目标。若当前系统仅安装了一个提供发布器的库，系统会自动预选；
-3. **填写发布器配置选项**：发布弹窗会动态渲染所选发布器所需的表单项（系统会自动预填上一次发布的历史参数，提升操作效率）。
-
----
-
-## 点击发布后底层发生的时序全景
-
-无论选用何种发布器，其底层生命周期高度统一：引擎首先将工作流修改刷盘，随后将控制权移交给选定的发布器；发布器自动遍历整个工作流拓扑图，全面发现、收集并打包其依赖的所有环境与文件，最后递送至目标容器：
+无论您选择哪个发布器，其生命周期都是相同的。引擎会将所有未保存的更改保存到工作流文件中，然后交由所选的发布器处理；发布器会遍历整个工作流以发现并打包其依赖的所有内容，最后将其交付到目标位置：
 
 ```mermaid
 flowchart TD
-    A[用户点击 Publish 按钮] --> B[引擎自动将未保存的修改写入磁盘工作流文件]
-    B --> C[引擎将调度权移交至选定的发布器 (Publisher)]
-    C --> D[发布器深度遍历图谱中的每一个算子节点]
-    D --> E[自动化发现依赖项：<br/>算子库代码、Pip 依赖包、静态素材文件]
-    E --> F[全自洽装配：工作流 + 依赖环境 + 配置文件]
-    F --> G{分发递送目标 (Destination)}
-    G -->|Publish To Folder| H[磁盘独立文件夹 + run.py 启动脚本]
-    G -->|Griptape Cloud| I[打包上传为云端已部署的 Structure 架构]
-    G -->|Publish To Nuke| J[安装为带版本号的 Nuke Gizmo 节点]
+    A[You click Publish] --> B[Engine saves unsaved changes to the workflow file]
+    B --> C[Engine hands off to the selected publisher]
+    C --> D[Publisher walks every node in the workflow]
+    D --> E[Discovers dependencies:<br/>libraries, pip packages, static files]
+    E --> F[Bundles workflow + dependencies + config]
+    F --> G{Destination}
+    G -->|Publish To Folder| H[Self-contained folder on disk]
+    G -->|Publish To Nuke| J[Versioned gizmo in Nuke]
 ```
 
-在执行打包期间，发布器会在界面实时输出阶段日志（如 `Copying libraries...`、`Deploying workflow to Griptape Cloud...`），让用户对底层装配进度保持透明。
+在执行过程中，发布器会通过诸如 `Copying libraries...` 之类的消息报告进度，方便您观察打包过程。
 
----
+## 打包产物中包含哪些内容 (What ends up in the bundle) {: #what-ends-up-in-the-bundle }
 
-## 分发包内部包含哪些核心要素？ (What ends up in the bundle)
+每个发布器都会组装相同的核心要素，因为工作流在任何地方运行都需要这些内容：
 
-为了确保工作流脱离当前开发机后能够在任何目标宿主上独立运转，每个发布器都会自动拼装以下核心基石：
+- **工作流文件**本身。
+- 工作流引用的**节点库**，包括其传递依赖项（即这些节点库所依赖的其他节点库），确保不会遗漏工作流间接依赖的任何组件。
+- 告知引擎应加载哪些节点库的**配置 (Configuration)**。
+- 一个以明文形式写入的 **`.env` 文件**，其中包含您的**整个**工作区环境、配置的所有密钥 (secrets)，以及发布时所在 shell 环境中导出的任何此类密钥。请参阅下方的安全警告。
+- 一个**项目模板 (project template)**，以便[目录宏 (directory macros)](projects/macros.md) 和[场景策略 (situations)](projects/situations.md) 能在运行时正确解析。
+- **Python 依赖项**，锁定到构建该工作流时所使用的引擎和节点库版本。
+- 当工作流使用了 Hugging Face 模型时，还会包含 **Hugging Face 模型下载步骤**。
 
-- **工作流文件实体**：包含完整节点拓扑与参数配置；
-- **直接与间接引用的算子库**：不仅包括直接使用的节点库，还包括这些库所递归依赖的下游库，确保不会遗漏任何间接算子代码；
-- **运行时配置文件**：指示引擎在启动时应当动态加载哪些算子库；
-- **`.env` 环境变量文件**：包含你工作区的**全量环境变量与机密**（**请务必注意下文的安全告警！**）；
-- **项目模板 (Project Template)**：确保项目中的[目录动态宏 (Macros)](projects/macros.md)与[文件落盘场景策略 (Situations)](projects/situations.md)在脱机运行时依然能够正常解析；
-- **强类型锁定的 Python 依赖**：精确锁定构建该流时所用的引擎版本与各算子库 Pip 依赖版本；
-- **Hugging Face 模型自动下载指令**：若工作流使用了 Hugging Face 权重，打包器会附带对应的模型拉取定义。
+!!! warning "打包产物以明文形式包含您的所有密钥"
 
-!!! warning "高危安全警告：分发包默认以明文包含你的全量机密！"
+    打包生成的 `.env` **不会**仅筛选出工作流实际使用的密钥。它会将您的整个工作区 `.env` 与密钥管理器 (Secrets Manager) 中配置的每一个密钥以明文形式合并——包括此工作流从未触及的服务 API 密钥。它还会收集您发起发布的 shell 中作为环境变量设置的任何已知密钥，且导出的环境变量值优先于文件中的值，这与引擎自身解析密钥的方式完全一致。系统仅会从环境中读取引擎已知的密钥名称，绝不会读取您的整个系统环境。任何收到您发布的文件夹的人（或安装了该 gizmo 的计算机上的任何人）都将获得所有这些凭据。**在分享发布的打包产物之前，请务必检查打包的 `.env` 文件并移除工作流不需要的任何机密信息。**
 
-    打包器生成的 `.env` 文件**不会智能过滤只属于该工作流的 Key**！它会将你本地工作区 `.env` 以及机密管理器（Secrets Manager）中配置的**所有 Secrets 明文合并打入包内**——甚至包括该工作流从未调用的第三方商业 API 密钥！同时，如果你在启动终端的 Shell 中通过环境变量导出了同名机密，也会被一并捕获写入。
+不同之处在于最终交付产物的*形态*：
 
-    这意味着：**任何人只要拿到了你导出的发布文件夹（或拥有安装了该 Gizmo 的 Nuke 机台访问权），就能读取到你的全部 API 密钥！** 在将发布包对外共享分发或上传至公共代码库之前，**请务必手动打开打包生成的 `.env` 文件，手动剔除所有无关的敏感机密！**
+- **Publish To Folder** 会将这些内容写入磁盘上的一个文件夹中，并附带一个 `run.py` 入口脚本和一份 `README.md`。README 中记录了安装依赖项 (`uv sync`) 和运行工作流 (`uv run python run.py --help`) 的方法。
+- **Publish To Nuke** 会将这些内容作为版本化的 `.gizmo`（外加一个运行器脚本）安装到所选 Nuke 安装环境的 gizmo 目录中，并在 Nuke 工具栏中添加一个 Griptape 子菜单，以便您直接从 Nuke 内部运行该工作流。再次发布同一个工作流可以选择更新当前版本或新增一个版本，且输出结果会被路由保存在 Nuke 脚本旁边。
 
-在交付形态上，各发布器的输出表现各具特色：
+## 依赖项是如何被发现的 (How dependencies are discovered) {: #how-dependencies-are-discovered }
 
-- **Publish To Folder**：生成包含所有依赖的文件夹，附带 `run.py` 入口脚本与一份 `README.md`。README 详细记录了如何使用现代工具链恢复环境（`uv sync`）以及如何通过命令行执行工作流（`uv run python run.py --help`）；
-- **Griptape Cloud**：将全套产物压缩为 Structure 部署包并上传至云端组织，自动激活云端实例，生成用于外部调用的 Webhook 与辅助调度的本地 Executor 工作流，并返回云端控制台管理直链；
-- **Publish To Nuke**：将依赖封装为带版本号的 `.gizmo` 与专用 Runner 启动脚本注入到 Nuke 的 Gizmo 目录，并在 Nuke 顶部菜单栏追加 Griptape 专用菜单，使电影合成师能在 Nuke 中一键启动渲染。
+发布器会遍历工作流中的每一个节点，并询问每个节点它依赖哪些内容。它会在整个工作流范围内汇总三类依赖项：
 
----
+- **节点库 (Libraries)** — 正在使用的节点库（按名称和版本）。这些节点库及其所依赖的任何其他节点库始终会被收集。
+- **Python (pip) 依赖项** — 每个被引用的节点库在其清单中声明的 Python 包，经过版本锁定以使打包产物能够重现构建该工作流时的环境。
+- **静态文件 (Static files)** — 节点从项目中读取的媒体和数据文件（图像、音频、视频、文本等）。只有**当节点将它们声明为依赖项时**，这些文件才会被打包进去。
 
-## 依赖关系是如何被自动化发现的？
+最后一点正是发布功能容易让人感到意外的地方，而且这对所有发布器都同样适用。
 
-发布器通过深度自省图谱中的每一个节点，自动汇聚以下三类维度的依赖项：
+## 静态文件：确保将其打包 (Static files: making sure they get bundled) {: #static-files-making-sure-they-get-bundled }
 
-1. **算子库依赖 (Libraries)**：提取所涉及算子库的名称与精确版本，并递归提取下游级联依赖；
-2. **Python (pip) 依赖**：提取各个算子库在清单中声明的 Pip 依赖，生成环境锁定配置；
-3. **静态资产文件 (Static files)**：节点从本地项目读取的参考图像、音频、视频或语料。**请特别注意：静态文件仅在算子节点显式声明了该依赖时才会被打包器感知并收录！**
+!!! warning "引用的文件可能会从打包产物中缺失"
 
----
+    静态文件只有在使用它的节点将其*声明*为依赖项时才会被包含在打包产物中，但并非每个节点都会这样做。如果某个节点加载了文件却未声明它，该文件就会**被遗漏**，导致发布后的工作流在尝试读取该不存在的文件时运行失败。无论使用哪个发布器都是如此。
 
-## 静态资产文件：确保其被正确打包 (Static files) {: #static-files-making-sure-they-get-bundled }
+确保文件被打包进来的可靠方法是将其通过 **`SelectFromProject`** 节点进行路由，该节点随 [Griptape Nodes Library](https://github.com/griptape-ai/griptape-nodes-library-standard) 一起提供：
 
-!!! warning "引用的本地文件可能意外漏包！"
+1. 添加一个 `SelectFromProject` 节点，并将其 `selected_path` 输入设置为您想要包含的文件（或目录）。
+1. 将其 `project_path` 输出连接到使用该文件的目标节点。
 
-    静态多媒体文件被纳入分发包的**唯一前提**是：读取该文件的算子节点在其代码中**主动向引擎声明**了该文件依赖。由于并非所有开源节点的作者都规范实现了该声明，如果一个节点加载了外部素材却未向系统声明，该文件就会在发布时被**静默遗漏**，导致导出的工作流在远端因找不到文件而直接崩溃！
+`SelectFromProject` 会显式将其 `selected_path` 声明为静态文件依赖项，因此发布器始终会打包该文件。通过该节点传递文件可确保文件随发布的工作流一起迁移。
 
-### 官方推荐黄金解决方案：使用 `SelectFromProject` 节点
+!!! tip "项目内部的文件保持可移植性"
 
-为了 100% 确保任何本地多媒体素材都能稳定打包带走，最稳健的做法是在工作流中引入官方标准库提供的 **`SelectFromProject`** 节点：
+    当所选文件位于您的项目内部时，`SelectFromProject` 会将其解析为相对于项目的[宏 (macro)](projects/macros.md) 路径，而不是绝对路径。这使打包产物在移动到另一台计算机后，文件引用依然有效。
 
-1. 在画布中添加一个 `SelectFromProject` 节点，将其 `selected_path` 参数配置为你想引入的文件（或文件夹）；
-2. 将该节点的 `project_path` 输出端口连接到下游实际需要使用该素材的算子节点上。
+!!! warning "项目文件夹外部的文件不会随包迁移"
 
-`SelectFromProject` 节点在底层显式将其 `selected_path` 声明为系统的静态文件依赖项。只要将文件通过该节点中转，打包器就会强制将该文件收录并打包带走。
+    从随包迁移的文件夹之外访问的文件——例如外部驱动器或网络挂载盘上的文件，无论是直接引用还是通过指向那里的[目录 (directory)](projects/directories.md) 引用——在打包产物内部没有对应的存放位置，因此会保留在原处。发布后的工作流仍然会在同一个绝对路径下查找该文件，因此在存在该路径的任何地方都能正常运行，而在不存在该路径的地方则会失败。
 
-!!! tip "项目内部文件的无缝可移植性"
+    对于渲染农场已经挂载的共享存储，这正是您想要的效果。对于需要随包一起迁移的文件，请将其复制到您的项目文件夹中并引用该副本。
 
-    当选中的素材文件位于当前项目工程目录内部时，`SelectFromProject` 会自动将其解析为基于[动态路径宏 (Macros)](projects/macros.md)的相对路径而非机器绝对路径。这保证了打包工程迁移到其他机器、机房或云端时，引用路径依然绝对有效。
+    每个未被打包的文件都会在引擎日志中记录为 `will not be bundled because ...` 并附带原因。如果发布后的工作流找不到所需的文件，可以从该日志行开始排查；请参阅[导出引擎日志 (Exporting engine logs)](../troubleshooting.md#exporting-engine-logs)。
 
-!!! warning "项目外部的文件绝不会被打包复制"
+**我什么时候需要使用它？** 对于从项目中加载但未出现在发布产物中的任何文件（例如节点读取了某个图像、音频片段、视频或文本文件，但在发布后丢失），请使用 `SelectFromProject`。
 
-    如果引用的文件位于当前项目目录之外（例如另一块独立外接移动硬盘、或者挂载的网络共享路径），打包器**绝对不会将其物理拷贝至包内**。发布后的工作流在运行时依然会通过原有的机器绝对路径去寻址该文件——在挂载了同名网络盘的农场机器上可以正常运行，但在路径不存在的机器上则会报错。
+如果您自己编写节点，一劳永逸的解决办法是让您的节点声明它所使用的文件，这样用户就永远不需要使用这种变通方法。请参阅下文[面向节点库作者](#for-library-authors)。
 
-    若希望外部文件随分发包一起打包分发，请先将该素材手动拷贝复制进当前项目目录内部，然后再进行节点连线引用！
+## 面向节点库作者 (For library authors) {: #for-library-authors }
 
-    任何被打包器判定为跳过打包的文件，均会在引擎控制台输出明确日志：`will not be bundled because ...`（并附带跳过的具体原因）。排障时可重点审查引擎日志，详见 [导出引擎日志排障](../troubleshooting.md#exporting-engine-logs)。
+发布系统是可扩展的：节点库可以提供针对任何目标平台的自定义发布器，并且其节点可以精确声明它们需要哪些文件。
 
----
+**注册发布器。** 节点库继承 `AdvancedNodeLibrary`，并在 `after_library_nodes_loaded` 中通过 `LibraryManager.on_register_event_handler(...)` 为 `PublishWorkflowRequest` 注册处理程序。注册时还会指定该节点库自己的开始/结束流节点类型（以及可选的 `get_publish_options` 回调函数，用于提供对话框字段）。该处理程序随后会成为发布对话框中可选择的发布器。参考实现包括：
 
-## 面向算子库开发者：扩展自定义发布器与规范声明
+- **Publish To Folder** — [Griptape Nodes Library](https://github.com/griptape-ai/griptape-nodes-library-standard) (`griptape_nodes_library_advanced.py`)，提供输出目录的发布选项，并将工作流打包到本地文件夹。
+- **Publish To Nuke** — [Foundry Nuke Library](https://github.com/griptape-ai/griptape-nodes-library-nuke) (`nuke_library_advanced.py`)，注册了 `NukeStartFlow`/`NukeEndFlow` 节点类型，提供多字段对话框（包含联动字段和版本控制字段），复用共享打包器处理通用组件，然后执行其专属的 Nuke 安装逻辑。
 
-工作流发布架构具备完全的开放可扩展性：任何自定义算子库均可扩展注册全新的发布目标，也可以让自定义节点完美声明文件依赖。
+发布器可以自由选择以何种方式交付其打包产物；引擎只要求它处理 `PublishWorkflowRequest` 并返回结果即可。需要打包通用组件的发布器可以直接复用引擎的 `WorkflowPackager`（正如 Folder 和 Nuke 发布器所做的那样），而无需重新实现该逻辑。
 
-### 1. 注册专有发布器 (Registering a publisher)
-
-算子库继承 `AdvancedNodeLibrary` 类，并在 `after_library_nodes_loaded` 生命周期钩子中通过 `LibraryManager.on_register_event_handler(...)` 注册处理 `PublishWorkflowRequest` 的回调函数。注册时还可以指定专有的起始/终止节点类型，以及通过 `get_publish_options` 回调为发布弹窗提供自定义字段。
-
-官方标准库中的 `griptape_nodes_library_advanced.py`、云端库中的 `griptape_cloud_library_advanced.py` 以及 Nuke 库中的 `nuke_library_advanced.py` 均为标准的开源参考范例。
-
-发布器可以复用引擎内置的 `WorkflowPackager` 打包套件完成通用依赖分析与环境归集，专注于目标容器的特定适配逻辑：
+**记住发布目标的设置。** 如果发布器希望下一次发布默认沿用这一次填写的选项（如安装路径、版本号、已部署 ID），可以为该发布目标提供一个配置节点 (Configuration node)，而不是将这些信息存储在 Start Flow 节点上。从 `griptape_nodes.exe_types.node_types` 继承 `ConfigurationNode`，为每个设置项添加一个 PROPERTY 参数，在节点库 JSON 中将其列为 `"hidden_from_library": true` 并指定一个显示名称（如“Nuke Configuration”，目前编辑器尚未对此字段进行过滤，因此该节点目前仍会显示在节点库和搜索结果中），然后在注册发布器时指定它：
 
 ```python
-# 将工作流与通用依赖打包落盘至目标目录
+PublishWorkflowRegisteredEventData(
+    ...,
+    configuration_node_type="NukeConfiguration",
+    configuration_node_library_name=library_data.name,
+)
+```
+
+随后引擎会负责其余工作：
+
+- 您的 `get_publish_options` 回调和发布处理程序会通过 `request.configuration` 接收该节点的值（首次发布前为 `None`）。您可以用它预填对话框并读取已保存的状态。
+- 在您的发布处理程序运行之前，如果工作流中还没有该配置节点，引擎会将其添加到工作流中并保存工作流，因此您的处理程序生成的打包产物中已经引用了该节点以及提供它的节点库。
+- 将需要记住的值作为 `PublishWorkflowResultSuccess.configuration` 返回。发布成功后，引擎会将这些值写入该节点并再次保存工作流。
+
+如果您的发布目标此前是将设置保存在 Start Flow 节点的元数据 (metadata) 上，当 `request.configuration` 为空（或 `None`）时，请自行保留读取该元数据的回退逻辑：引擎只会解析 Configuration 节点的值，绝不会读取 Start 节点的元数据。
+
+一个工作流针对每个发布目标只保留一个 Configuration 节点。它不属于执行流的一部分：没有控制端口，运行时绝不会执行它，也不属于工作流的输入或输出。当已发布的工作流运行时，由目标平台提供的值会放在 OUTPUT 参数上，用户可以将其连入流中。允许复制或创建 Configuration 节点的副本，但系统会发出警告说明副本不会用于发布；原始节点仍然是下一次发布读取和写入的唯一节点。
+
+由于引擎在将工作流交给发布器之前就会创建该节点，因此包括首次发布在内，每个打包产物中都包含该节点（及其所在的节点库）。但它的*值*则是另一回事：引擎只有在发布器返回结果之后——也就是在打包产物已经打包完成之后——才会把发布器返回的值写回节点并保存工作流。因此，打包产物中的节点携带的仍然是*上一次*发布记住的值（或者在首次发布时为节点未设置的默认值），而绝不会是生成该打包产物的当次发布所返回的值。
+
+发布到多个目标平台的工作流会为每个目标平台各保留一个 Configuration 节点。当 `package_to_folder` 将工作流写入打包产物时，所有其他目标平台的配置节点都会重置为其默认值写入，因此某个目标平台记住的设置（如已部署 ID、主机地址）绝不会泄漏到另一个目标平台的打包产物中。只有当前目标平台自己的配置节点会保留其值。这一重置仅发生在写入打包产物的副本中：当前打开的工作流及其保存的文件仍然保留所有目标平台的设置。
+
+**在打包产物中定位工作流文件。** `package_to_folder` 会返回一个 `PackagedBundle`，告知您各个文件的存放位置。其上的每个路径都是相对于您打包的目标文件夹的相对路径。每当您需要指向工作流文件时（例如在入口脚本、复制到版本文件夹的操作或 README 中），请使用 `entrypoint_workflow_path`（即发布器要启动的工作流）。请勿根据工作流的文件名自行拼接路径；打包器负责管理打包产物的目录布局，且将来可能会更改它：
+
+```python
 packaged = self._packager.package_to_folder(destination, workflow)
 workflow_in_bundle = destination / packaged.entrypoint_workflow_path
 ```
 
-**保留发布器专有文件名**：若你的发布器需要向包内写入专有的脚本文件（如 `run.py` 或 `README.md`），请通过 `additional_reserved_paths` 参数告知打包器，避免同名文件在冲突时被工作流文件静默覆盖：
+`packaged.library_paths` 保存了每个已复制节点库的定义文件路径。
+
+**保留发布器自身的文件名。** 如果您的发布器自己也会向打包产物中写入文件，请将这些文件名告知打包器，以便它们获得与引擎自有文件相同的防冲突保护——否则打包的工作流或静态文件可能会与您的文件重名并静默覆盖它（或被它覆盖）。请将它们作为相对于打包产物根目录的路径传递给 `package_to_folder`：
 
 ```python
 self._packager.package_to_folder(
@@ -148,15 +157,10 @@ self._packager.package_to_folder(
 )
 ```
 
-### 2. 在自定义算子节点中显式声明静态文件依赖
-
-为了从根本上免去终端用户使用 `SelectFromProject` 绕道配置的繁琐，算子节点应当在其类实现中主动声明自己所使用的文件。
-
-重写 `get_node_dependencies()` 方法并将文件路径加入 `deps.static_files` 集合中：
+**声明节点依赖项。** 彻底解决上文提到的静态文件遗漏问题的方法是让每个节点声明它所使用的文件，这会让*所有*发布器都受益。重写 `get_node_dependencies()` 并将文件添加到 `NodeDependencies.static_files` 中。当节点这样做之后，发布器就会自动打包其文件，不再需要使用 `SelectFromProject` 变通方案：
 
 ```python
 def get_node_dependencies(self) -> NodeDependencies | None:
-    # 务必首先调用父类方法，确保算子库和 Widget 依赖完好保留
     deps = super().get_node_dependencies()
     if deps is None:
         deps = NodeDependencies()
@@ -166,4 +170,6 @@ def get_node_dependencies(self) -> NodeDependencies | None:
     return deps
 ```
 
-只要节点实现了上述规范声明，任何发布器在打包时均能全自动、零遗漏地将输入素材打包进分发包中。关于自定义节点开发的更多规范，请参阅 [自定义算子开发总览](../development/custom_nodes/index.md)。
+请务必先调用 `super().get_node_dependencies()` 以保留节点库和控件依赖项，然后再添加您自己的依赖项。
+
+要查看正确实现此功能的节点示例，可以参考 [Griptape Nodes Library](https://github.com/griptape-ai/griptape-nodes-library-standard) 中的 `SelectFromProject` (`griptape_nodes_library/files/select_from_project.py`)——它将自己的 `selected_path` 声明为了静态文件依赖项，这正是通过它路由文件能够保证文件被打包的原因。[自定义节点开发文档 (Custom Nodes)](../development/custom_nodes/index.md) 全面介绍了节点开发的通用知识。

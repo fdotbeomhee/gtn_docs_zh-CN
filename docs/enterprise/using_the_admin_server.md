@@ -1,85 +1,65 @@
-# 使用企业管理服务器激活 (Using the Admin Server)
+# 使用管理服务器 (Using the Admin Server) {: #using-the-admin-server }
 
-当企业的 [Admin Server 管理服务器](admin_server.md) 部署运行后，内网终端用户无需注册或登录公网 Griptape Cloud 个人账号，而是通过**许可证密钥 (License Key)** 直接在 Griptape Nodes 桌面客户端中完成受信激活。
+当您的[管理服务器 (Admin Server)](admin_server.md) 启动并运行后，用户在 Griptape Nodes 桌面应用程序中通过许可证激活（而非登录 Griptape Cloud）来连接到该服务器。本页面从用户的角度逐步介绍这一激活流程。
 
-本指南面向终端设计师与工作站用户，详尽拆解席位激活的具体交互步骤。
+## 开始之前 {: #before-you-start }
 
-## 激活前置准备
+每位用户需要：
 
-在进行激活前，请向企业 IT 管理员索取以下两项凭据：
+- 已安装 **Griptape Nodes 桌面应用程序**。
+- **许可证密钥 (License key)。** 密钥签发给您的组织；用户应向其组织管理员申请。
+- **Admin Server 地址。** 您的 Admin Server 在内网中的可访问 URL，例如 `http://admin.internal.example.com:8080`。您的 Admin Server 运维人员可提供此地址。
 
-1. **已安装 Griptape Nodes 桌面客户端** —— 参见 [客户端安装指南](../installation.md)；
-2. **专属许可证密钥 (License Key)** —— 格式为一段专有 Token 字符串；
-3. **企业 Admin Server 内网地址** —— 例如 `http://admin.internal.example.com:8080`。
+## 使用许可证激活 {: #activate-with-a-license }
 
----
+### 1. 打开许可证表单 {: #1-open-the-license-form }
 
-## 许可证激活标准四步法
+启动桌面应用程序。在登录界面上，不要使用 Griptape Cloud 登录，而是点击 **Activate with a License**。
 
-### 第一步：唤起许可证激活面板
+![Login or Sign-Up 按钮下方带有 Activate with a License 按钮的登录界面](../assets/img/enterprise/admin_server-login.png)
 
-启动 Griptape Nodes 桌面客户端。在登录主屏上，**不要点击公网的 "Login or Sign-Up" 按钮**，而是点击下方的 **Activate with a License**（使用许可证激活）：
+### 2. 粘贴许可证密钥 {: #2-paste-your-license-key }
 
-![登录屏中高亮标出的 Activate with a License 按钮](../assets/img/enterprise/admin_server-login.png)
+在 **License Key** 字段中，粘贴您从组织管理员处收到的许可证密钥。
 
----
+![包含 License Key 字段和 Griptape Server Endpoint 字段的许可证激活表单](../assets/img/enterprise/admin_server-license_form.png)
 
-### 第二步：粘贴许可证密钥
+### 3. 指向 Admin Server {: #3-point-at-the-admin-server }
 
-在弹出的激活表单中，将管理员提供的完整 Token 粘贴至 **License Key** 文本框内：
-
-![包含 License Key 与 Griptape Server Endpoint 输入框的许可证激活表单](../assets/img/enterprise/admin_server-license_form.png)
-
----
-
-### 第三步：指定企业内网 Admin Server 地址
-
-在 **Griptape Server Endpoint** 地址框中，**将默认的云端地址（`https://cloud.griptape.ai`）删除，替换为企业专属的内网 Admin Server 根地址**：
+在 **Griptape Server Endpoint** 字段中，将默认的 Griptape Cloud 地址（`https://cloud.griptape.ai`）替换为您的 Admin Server 地址：
 
 ```text
 http://admin.internal.example.com:8080
 ```
 
-> **私有化核心机制**：此项重定向是实现工作站内网隔离的关键一环。配置完成后，客户端向云端发起的所有鉴权、心跳握手以及云端大模型中继请求，将 100% 路由至该内网服务器，杜绝客户端直接接触外网。
+这会将应用程序的 Griptape Cloud API 请求通过 Admin Server 进行路由。仅靠该端点不会路由下载或预览流量。请参阅[通过 Admin Server 路由 HTTPS 流量](#route-https-traffic-through-the-admin-server)以启用桌面端 HTTPS 路由。
 
-![已填入 License Key 并将端点指向内网 Admin Server 的激活表单](../assets/img/enterprise/admin_server-license_filled.png)
+![已粘贴许可证密钥且服务器端点指向内网 Admin Server 的许可证表单](../assets/img/enterprise/admin_server-license_filled.png)
 
----
+### 4. 激活 {: #4-activate }
 
-### 第四步：执行激活并登入
+点击 **Activate License**。应用程序会校验许可证并正常启动引擎，带您进入编辑器界面。许可证验证、会话以及允许的 Cloud API 请求都将使用已配置的 Admin Server 端点。
 
-点击 **Activate License** 按钮。客户端会自动向 Admin Server 发送握手握手，校验合法后立即启动底层工作流执行引擎，自动跳转至工作流画布主界面。
+## 通过 Admin Server 路由 HTTPS 流量 {: #route-https-traffic-through-the-admin-server }
 
-此后所有在线会话与算子计算均处于企业内网管控之下。
+**Route HTTPS traffic through this server** 会将 HTTPS 下载和预览流量通过 Admin Server 进行路由。请向您的运维人员确认服务器运行的是 Admin Server 0.4.0 或更高版本，并且已在 [`tunnel.allowed_hosts`](admin_server.md#tunnel) 中配置了所需的目标主机。
 
----
+端点和复选框仅在许可证处于活动状态时显示。路由功能默认关闭，且要求使用除 `https://cloud.griptape.ai` 以外的 Admin Server 端点。
 
-## 复用已保存的许可证 (Saved Licenses)
+1. 打开右上角的账号或许可证菜单，然后选择 **App Settings**。
+1. 在 **License** 部分中，检查 **Griptape Server Endpoint**。如果更改了该值，请点击 **Save**。
+1. 启用 **Route HTTPS traffic through this server**。
+1. 重启正在运行的引擎。
 
-客户端会自动持久化记录你成功激活过的凭据和端点配置：
+## 复用已保存的许可证 {: #reusing-a-saved-license }
 
-- 若不慎登出或会话过期，再次点击 **Activate with a License** 时，下方会自动列出 **Saved licenses** 列表；
-- 找到对应的席位名称，直接点击 **Use** 即可一键恢复激活，无需重复寻找并粘贴长 Token 字符串。
+您之前激活过的许可证会被系统记住。如果您退出登录（或许可证被停用），点击 **Activate with a License** 后登录界面会显示 **Saved licenses** 部分。点击已保存许可证旁边的 **Use** 即可重新激活，无需再次粘贴密钥。已配置的服务器端点也会被记住，因此您只需输入一次 Admin Server 地址。
 
----
+## 故障排查 {: #troubleshooting }
 
-## 终端常见问题排查 (Troubleshooting)
-
-1. **点击激活后立即弹错失败**：
-    - 检查复制的 Token 是否完整（前后是否有多余空格）；
-    - 确认该许可证是否已超出管理员设定的 Expiration Date 有效期；
-    - 在工作站浏览器中直接访问 `http://<admin-server-address>:8080/health`。若无法打开，说明工作站与 Admin Server 之间的内网防火墙端口未打通；
-2. **此前激活正常，今天突然失效**：
-    - 席位已被管理员主动吊销 (Revoked)，或已自然过期，联系管理员在后台重新颁发新 Token；
-3. **调用部分云端算子时报错 `403 {"error":"path not permitted"}`**：
-    - 该错误由 Admin Server 本地拦截触发。说明企业管理员开启了严格的 [网络出站白名单管控 (Forwarding Rules)](admin_server.md#forwarding)，但未放行该算子所需的 API 路径。请联系管理员在 `config.yaml` 的 `rules` 中放行对应接口；
-4. **客户端所有网络请求均大面积超时报错**：
-    - 表明内网 Admin Server 自身与外网 Griptape Cloud 发生了断连。这是中继服务器侧的公网出口问题，请参考 [Admin Server 运维排障手册](admin_server.md#troubleshooting)。
-
----
-
-## 延伸阅读
-
-- [私有化本地部署极速上手](on_premises_quick_start.md) —— 企业 IT 部署管理员指导手册
-- [企业管理服务器技术参考 (Admin Server)](admin_server.md) —— 代理服务器全量配置
-- [企业管理看板 (Admin Dashboard)](admin_dashboard.md) —— 席位与权限策略创建后台
+- **激活立即失败。** 请检查许可证密钥是否粘贴完整且尚未过期。如果密钥无误，请确认 **Griptape Server Endpoint** 是否正确，以及本机是否能够访问该地址——可尝试在浏览器中打开 `http://<admin-server-address>/health`；健康的服务器会返回 `{"status":"ok"}`。
+- **之前可以激活但现在失败。** 许可证可能已过期。请向您的组织管理员申请新的许可证。
+- **激活后某些功能返回错误。** 如果 Admin Server 配置了[转发规则 (forwarding rules)](admin_server.md#forwarding)，不被允许的路径会以 `403 {"error":"path not permitted"}` 被拒绝。请咨询您的 Admin Server 运维人员，确认该功能所需的路由是否允许出站。
+- **激活成功，但下载或预览失败。** 请检查是否已启用 **Route HTTPS traffic through this server** 并重启引擎。请让您的运维人员确认使用的是 Admin Server 0.4.0 或更高版本，且已配置允许的隧道目标主机。请参阅[通过 Admin Server 路由 HTTPS 流量](#route-https-traffic-through-the-admin-server)。
+- **下载报错 `tunnel host not permitted` 或 `tunnel host unreachable`。** 请将错误信息及显示的目标主机名提供给您的运维人员。这些错误表示隧道目标被阻断或 Admin Server 连接失败，而非许可证问题。请参阅 [Admin Server 故障排查](admin_server.md#troubleshooting)。
+- **所有操作都返回错误。** 如果每个请求都失败，可能是 Admin Server 自身无法连接到 Griptape Cloud。这是运维人员侧的问题——请参阅 [Admin Server 故障排查部分](admin_server.md#troubleshooting)。

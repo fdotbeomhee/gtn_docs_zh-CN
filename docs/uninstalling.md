@@ -1,148 +1,144 @@
-# 彻底卸载与数据清理 Griptape Nodes
+# 卸载 Griptape Nodes (Uninstalling Griptape Nodes) {: #uninstalling-griptape-nodes }
 
-请根据你的初始安装方式，选择对应的卸载操作指引：
+请先从与您当初安装方式一致的章节开始：
 
-- **[Griptape Nodes 桌面端 (Desktop)](#griptape-nodes-desktop)** —— 适用于从 [griptapenodes.com](https://griptapenodes.com) 下载安装的一体化桌面客户端；
-- **[手动安装的计算引擎 (Engine)](#manual-engine-install)** —— 适用于通过命令行 `uv tool install griptape-nodes` 手工部署的独立引擎。
+- **[Griptape Nodes Desktop](#griptape-nodes-desktop)** —— 您从 [griptapenodes.com](https://griptapenodes.com) 下载的桌面应用程序。
+- **[手动安装引擎](#manual-engine-install)** —— 您使用 `uv tool install griptape-nodes` 自行安装的引擎。
 
-完成核心程序卸载后，请务必参阅末尾的[残留文件清理指南](#whats-left-behind)。
+然后通过[残留文件清理](#whats-left-behind)完成卸载。
 
-!!! warning "你的工作流与项目资产不会被自动删除"
+!!! warning "您的工作流不会被自动移除"
 
-    任何卸载程序均绝对不会擅自触碰你的工作区目录 (Workspace Directory)，因此你的所有项目工程文件、工作流拓扑以及生成的多媒体资产工件仍将完好地保留在磁盘中，直到你手动将其删除。在执行[清理工作区目录](#remove-your-workspace)之前，请务必将需要保留的重要资产**提前备份或拷贝至安全位置**。
+    没有任何卸载程序会触碰您的工作区目录，因此您的项目、工作流和生成的资产都会保留在磁盘上，直到您自行删除它们。在执行[移除您的工作区](#remove-your-workspace)*之前*，请将任何想要保留的内容复制到安全的位置。
 
-## Griptape Nodes 桌面端 {: #griptape-nodes-desktop }
+## Griptape Nodes Desktop {: #griptape-nodes-desktop }
 
-桌面应用程序将计算引擎完整打包在内，并在专属应用数据文件夹中集中管理引擎的所有运行时目录。
+桌面应用程序捆绑了引擎，并在其自身的数据文件夹内管理引擎的各个目录。
 
-### macOS
+### macOS {: #macos }
 
-1. 退出 Griptape Nodes 桌面端；
-2. 在 Finder 中打开 **Applications (应用程序)** 目录，将 **Griptape Nodes** 拖入废纸篓；
-3. 清倒废纸篓。
+1. 退出 Griptape Nodes。
+1. 在 Finder 中打开**应用程序 (Applications)**，将 **Griptape Nodes** 拖入废纸篓。
+1. 清空废纸篓。
 
-此操作会将本地数据文件夹保留在原处。若需彻底清除，请继续查阅[清理应用数据目录](#remove-the-applications-data-macos-and-linux)。
+此操作会将数据文件夹留在原处。请参阅[移除应用程序的数据](#remove-the-applications-data-macos-and-linux)。
 
-### Windows
+### Windows {: #windows }
 
-1. 退出 Griptape Nodes 桌面端；
-2. 打开系统 **设置 $\rightarrow$ 应用 $\rightarrow$ 安装的应用 (Installed apps)**；
-3. 找到 **Griptape Nodes**，点击右侧的 **...** 菜单并选择 **卸载 (Uninstall)**。
+1. 退出 Griptape Nodes。
+1. 打开**设置 → 应用 → 安装的应用 (Settings → Apps → Installed apps)**。
+1. 找到 **Griptape Nodes**，打开其 **...** 菜单，然后选择**卸载 (Uninstall)**。
 
-Windows 官方卸载向导会自动清理以下内容：
+Windows 卸载程序会移除：
 
-- 位于 `%LOCALAPPDATA%\ai.griptape.nodes.desktop` 的应用程序本体，包括随附下载的所有历史增量更新包；
-- “开始”菜单与桌面上的快捷方式图标；
-- 系统的 **安装的应用** 注册表清单；
-- 应用程序的双层数据文件夹：`%APPDATA%\Griptape Nodes` 与 `%LOCALAPPDATA%\Griptape Nodes`。这涵盖了应用配置、运行日志以及引擎写入的所有数据（包括已保存的 API Key）。
+- 位于 `%LOCALAPPDATA%\ai.griptape.nodes.desktop` 的应用程序，包括保存在其旁边的任何已下载更新包。
+- “开始”菜单和桌面快捷方式。
+- **安装的应用**列表中的条目。
+- 应用程序的两个数据文件夹：`%APPDATA%\Griptape Nodes` 和 `%LOCALAPPDATA%\Griptape Nodes`。这涵盖了应用程序的设置和日志，以及引擎写入的所有内容（包括您的 API 密钥）。
 
-完成后，请继续参阅[残留文件清理指南](#whats-left-behind)。
+继续阅读[残留文件清理](#whats-left-behind)。
 
-### Linux
+### Linux {: #linux }
 
-Griptape Nodes 桌面端在 Linux 上以 AppImage 独立包形式分发：它是一个便携式单文件，无需传统安装解压。
+Griptape Nodes Desktop 以 AppImage 格式提供：这是一个不会安装到特定固定位置的单文件程序。
 
-1. 退出 Griptape Nodes 桌面端；
-2. 直接删除下载的 `.AppImage` 文件；
-3. 如果你曾通过 AppImageLauncher 等辅助工具注册过该 AppImage，请直接在辅助工具中将其卸载，以便一并清除位于 `~/.local/share/applications` 下的桌面启动入口。
+1. 退出 Griptape Nodes。
+1. 删除您下载的 `.AppImage` 文件。
+1. 如果您曾使用 AppImageLauncher 等辅助工具注册过该 AppImage，请改为通过该工具将其移除，以便一并清理 `~/.local/share/applications` 下的启动器条目。
 
-完成后，请继续执行[清理应用数据目录](#remove-the-applications-data-macos-and-linux)。
+然后继续执行[移除应用程序的数据](#remove-the-applications-data-macos-and-linux)。
 
-### 清理应用数据目录 (macOS 与 Linux) {: #remove-the-applications-data-macos-and-linux }
+### 移除应用程序的数据（macOS 和 Linux） {: #remove-the-applications-data-macos-and-linux }
 
-在 macOS 与 Linux 操作系统中，单纯删除应用程序二进制文件仍会在本地残留运行数据。你需要手动清理以下物理路径（Windows 卸载向导已自动处理对应路径）：
+在 macOS 和 Linux 上，删除应用程序后会留下其数据。请同时删除以下文件夹。在 Windows 上，卸载程序已经自动移除了对应的文件夹。
 
-| 数据类别 | macOS 物理路径 | Linux 物理路径 |
-| :--- | :--- | :--- |
-| **应用运行时数据** | `~/Library/Application Support/Griptape Nodes` | `~/.config/Griptape Nodes` |
-| **系统日志文件** | `~/Library/Logs/Griptape Nodes` | `~/.config/Griptape Nodes/logs` |
-| **已下载的增量更新包** | `~/Library/Caches/velopack/ai.griptape.nodes.desktop` | — |
+| 内容               | macOS                                                 | Linux                           |
+| ------------------ | ----------------------------------------------------- | ------------------------------- |
+| 应用程序数据       | `~/Library/Application Support/Griptape Nodes`        | `~/.config/Griptape Nodes`      |
+| 日志文件           | `~/Library/Logs/Griptape Nodes`                       | `~/.config/Griptape Nodes/logs` |
+| 已下载的更新包     | `~/Library/Caches/velopack/ai.griptape.nodes.desktop` | —                               |
 
-应用数据文件夹中保存了桌面端设置、用户登录凭证、激活的许可证密钥，以及由底层计算引擎生成的关键文件：包括 `griptape_nodes_config.json`、存储 API Key 与机密凭证的 `.env` 文件、智能体对话会话历史、模型下载记录，以及引擎为了视频预览自动下载的 ffmpeg 二进制组件。
+应用程序数据文件夹保存着应用设置、登录会话、您激活过的任何许可证密钥，以及引擎写入的文件：`griptape_nodes_config.json`、包含 API 密钥和其他机密信息的 `.env` 文件、智能体对话线程、模型下载记录，以及引擎为视频预览下载的 ffmpeg 二进制文件。您的节点库不在这里；它们位于您的工作区中，需[单独处理](#remove-your-workspace)。在 Linux 上，更新暂存在临时目录中，因此无需清理。
 
-需要说明的是，你的自定义节点库并不存放在此目录，它们直接驻留在本地工作区中，请参阅[清理工作区目录](#remove-your-workspace)进行处理。在 Linux 上，系统更新包直接暂存于系统临时目录中，无需额外手动清理。
+!!! tip "从应用内部查找确切路径"
 
-!!! tip "在应用内部直接查验物理路径"
+    在卸载之前，打开 **App Settings** 并滚动到 [App Data Locations](guides/desktop/app_settings.md#app-data-locations)。它会显示当前机器上的应用程序数据文件夹，并提供 **Open** 按钮以便在 Finder 或文件管理器中直接打开它。日志文件和更新包未在那里列出，请参考上方表格中的路径。
 
-    在卸载应用之前，你可以直接进入 **应用设置 (App Settings)** 并滚动至 [应用数据物理路径 (App Data Locations)](guides/desktop/app_settings.md#app-data-locations)。该界面清晰展示了当前系统的应用数据存放路径，并提供了 **Open** 按钮支持在 Finder 或文件管理器中一键定位。由于系统日志与更新包未在界面中展示，针对它们请直接参考上表手动删除。
+然后继续阅读[残留文件清理](#whats-left-behind)。
 
-完成后，请继续查阅[残留文件清理指南](#whats-left-behind)。
+## 手动安装引擎 {: #manual-engine-install }
 
-## 手动安装的计算引擎 (Engine) {: #manual-engine-install }
-
-在终端中执行官方内置的反安装命令：
+运行卸载命令：
 
 ```bash
 gtn self uninstall
 ```
 
-当终端输出 `When done, press Enter to exit.` 提示时，按下回车键（Enter）即可彻底完成可执行文件的移除。该命令将全自动清理：
+当打印 `When done, press Enter to exit.` 时按 Enter 键，以便完成移除可执行文件。它会移除：
 
-- 引擎的全局**配置**与**数据**目录：`~/.config/griptape_nodes` 与 `~/.local/share/griptape_nodes`（包括存储 API Key 与机密凭证的 `.env` 环境变量文件）；
-- 调用 `uv tool uninstall griptape-nodes`，完全移除全局注册的 `griptape-nodes` 与 `gtn` 命令入口。
+- 引擎的**配置**和**数据**目录：`~/.config/griptape_nodes` 和 `~/.local/share/griptape_nodes`（或者设置了 `GTN_ENGINE_CONFIG_DIR` 和 `GTN_ENGINE_DATA_DIR` 时对应的路径），包括含有您的 API 密钥和其他机密信息的 `.env` 文件。
+- 通过运行 `uv tool uninstall griptape-nodes` 移除 `griptape-nodes` 和 `gtn` 命令。
 
-如果终端输出了 **Caveats (注意事项)** 警示区块，请务必仔细阅读。其中会罗列卸载程序刻意跳过的配置（例如保存在你本地工作区及各个项目工程内的配置文件），以及由于权限原因未能成功删除需要你手动清理的项目。
+如果终端打印了 **Caveats**（注意事项）部分，请仔细阅读。它会列出保留未动的配置文件（位于您的工作区和项目文件夹内），以及任何未能成功删除、需要您手动移除的内容。
 
-!!! note "Windows 操作系统下的对应物理路径"
+!!! note "Windows 上这些文件夹的位置"
 
-    计算引擎在所有操作系统平台中保持完全统一的目录布局规范，因此在 Windows 环境下，上述两个目录对应位于 `%USERPROFILE%\.config\griptape_nodes` 与 `%USERPROFILE%\.local\share\griptape_nodes`。它们直接驻留在当前用户主目录下，而非 `AppData` 隐藏目录中。
+    引擎在所有平台上使用相同的目录结构，因此在 Windows 上这两个文件夹分别是 `%USERPROFILE%\.config\griptape_nodes` 和 `%USERPROFILE%\.local\share\griptape_nodes`。两者都位于您的用户主文件夹下，而不是在 `AppData` 中。
 
-如果此时 `gtn` 已经损坏或无法运行（通常是由于先前的异常卸载导致虚拟环境损坏），你可以通过命令行手动执行上述清理：
+如果 `gtn` 已无法运行（通常是因为先前的卸载留下了损坏的虚拟环境），请手动执行相同的清理工作：
 
-=== "macOS / Linux"
+```bash
+uv tool uninstall griptape-nodes
+rm -rf ~/.config/griptape_nodes ~/.local/share/griptape_nodes
+```
 
-    ```bash
-    uv tool uninstall griptape-nodes
-    rm -rf ~/.config/griptape_nodes ~/.local/share/griptape_nodes
-    ```
+在 Windows 的 PowerShell 中：
 
-=== "Windows (PowerShell)"
+```powershell
+uv tool uninstall griptape-nodes
+Remove-Item -Recurse -Force "$env:USERPROFILE\.config\griptape_nodes"
+Remove-Item -Recurse -Force "$env:USERPROFILE\.local\share\griptape_nodes"
+```
 
-    ```powershell
-    uv tool uninstall griptape-nodes
-    Remove-Item -Recurse -Force "$env:USERPROFILE\.config\griptape_nodes"
-    Remove-Item -Recurse -Force "$env:USERPROFILE\.local\share\griptape_nodes"
-    ```
+然后继续阅读[残留文件清理](#whats-left-behind)。
 
-完成后，继续参阅[残留文件清理指南](#whats-left-behind)。
+## 残留文件清理 {: #whats-left-behind }
 
-## 残留文件清理指南 {: #whats-left-behind }
+### 移除您的工作区 {: #remove-your-workspace }
 
-### 清理你的本地工作区目录 {: #remove-your-workspace }
+您的[工作区目录 (workspace directory)](guides/projects/workspace.md) 保存着您的项目、工作流、生成的资产和节点库，绝不会被自动删除。其默认位置为：
 
-你的[工作区目录 (Workspace Directory)](guides/projects/workspace.md)集中存放了你的所有项目工程、工作流拓扑、生成的多媒体工件以及节点算子扩展库。卸载程序**绝不会全自动删除该目录**。其默认路径为：
+- 如果您使用的是桌面应用程序：`Documents/GriptapeNodes`。
+- 如果您是自行安装的引擎：首次运行 `gtn` 时所在目录内的 `GriptapeNodes` 文件夹。
 
-- 若使用桌面端：默认为 `Documents/GriptapeNodes`（文档目录下的 GriptapeNodes）；
-- 若通过命令行手工安装引擎：默认为你首次执行 `gtn` 命令时所在的当前终端路径下的 `GriptapeNodes` 目录。
+您可能已将其指向其他位置，请在卸载前记下该路径。
 
-如果你在初始配置或后续设置中重定向了工作区路径，请在卸载前核对记下实际物理路径。
+将任何想要保留的内容复制出来，然后删除该文件夹。
 
-请务必先将其中需要长久保留的工作流与多媒体资产拷贝备份至外部安全磁盘，确认无误后方可直接手动删除该工作区文件夹。
+### 移除已下载的模型 {: #remove-downloaded-models }
 
-### 清理已下载的深度学习模型权重
+节点从 Hugging Face Hub 拉取的模型会保存在共享的 Hugging Face 缓存中，而不是保存在 Griptape Nodes 目录中。
 
-节点算子从 Hugging Face Hub 自动拉取下载的开源模型权重，统一缓存在 Hugging Face 的全局共享缓存目录中，而不会存入 Griptape Nodes 的私有目录内。
+| 平台          | 路径                                   |
+| ------------- | -------------------------------------- |
+| macOS / Linux | `~/.cache/huggingface/hub`             |
+| Windows       | `%USERPROFILE%\.cache\huggingface\hub` |
 
-| 操作系统平台 | 全局模型缓存物理路径 |
-| :--- | :--- |
-| **macOS / Linux** | `~/.cache/huggingface/hub` |
-| **Windows** | `%USERPROFILE%\.cache\huggingface\hub` |
-
-如果你的计算机上还有其他 AI 程序或 Python 脚本共用 Hugging Face 权重，请切勿直接删除整个文件夹。若你采用的是命令行手动安装方式，可以在执行卸载引擎前，仅定向删除由 Griptape Nodes 所下载的模型：
+如果您机器上的其他程序也会从 Hugging Face 下载模型，请不要删除整个文件夹。对于手动安装的引擎，您可以在卸载前仅清理 Griptape Nodes 下载的模型：
 
 ```bash
 gtn models list
 gtn models delete <model_id>
 ```
 
-你也可以在尚未卸载 Griptape Nodes 前，直接在图形化编辑器的 **模型管理 (Model Management)** 窗口中可视界面上一键删除。详见[模型与节点库管理指南](guides/editor/managing_models_and_libraries.md)。
+在尚未卸载 Griptape Nodes 时，您也可以从编辑器的 **Model Management** 窗口中执行此操作。请参阅[管理模型和节点库 (Managing models and libraries)](guides/editor/managing_models_and_libraries.md)。
 
-### 清理 Python 包管理器 uv
+### 移除 uv {: #remove-uv }
 
-Griptape Nodes 依托现代 Python 包管理器 [uv](https://docs.astral.sh/uv/) 为各个节点库全自动构建隔离的虚拟环境，uv 本身会维护一套专用的下载缓存与 Python 解释器版本。如果你的计算机仅为了运行 Griptape Nodes 而安装了 uv，可以在卸载完 Griptape Nodes 后，遵循 [uv 官方卸载指引](https://docs.astral.sh/uv/getting-started/installation/#uninstallation) 彻底清除 uv 及其运行时缓存。
+Griptape Nodes 使用 [uv](https://docs.astral.sh/uv/) 为节点库构建虚拟环境，而 uv 会保留自己的缓存和 Python 解释器。如果您只是因为安装 Griptape Nodes 才在机器上安装了 uv，请按照 uv 的[卸载说明](https://docs.astral.sh/uv/getting-started/installation/#uninstallation)将这些内容连同 uv 本身一并移除。
 
-需要说明的是，uv 官方卸载脚本不会主动修改你现有的系统环境变量 `PATH`。uv 安装时曾将可执行目录（macOS/Linux 下为 `~/.local/bin`，Windows 下为 `%USERPROFILE%\.local\bin`）追加至系统环境变量中。在彻底卸载 uv 后，你可以在 shell 配置文件（如 `~/.bashrc` 或 `~/.zshrc`）中删除 uv 追加的对应行；Windows 用户可在 **系统属性 $\rightarrow$ 高级 $\rightarrow$ 环境变量** 中将其干净移除。
+那些说明不会修改您的 `PATH`。uv 的安装程序曾将其可执行文件目录（`~/.local/bin`，在 Windows 上为 `%USERPROFILE%\.local\bin`）添加到了 `PATH` 中，因此在移除 uv 后您可以删掉该条目：在 macOS 和 Linux 上删除 uv 添加到您 shell 配置文件中的那一行，在 Windows 上则前往**设置 → 系统 → 系统信息 → 高级系统设置 → 环境变量**中将其移除。
 
-## 重新安装
+## 重新安装 {: #reinstalling }
 
-如果你未来需要重新使用 Griptape Nodes，只需按照[安装与部署指南](installation.md)重新执行部署即可。只要你先前妥善保留了工作区目录，在重新安装后直接将工作区路径指向原有文件夹，你之前保存的所有工程项目和工作流都将毫发无损地原样恢复。
+若要重新使用，请再次按照[安装 Griptape Nodes (Installing Griptape Nodes)](installation.md) 进行操作。如果您保留了原有的工作区，只需将新安装的程序指向该工作区，您的项目和工作流就会完好如初。

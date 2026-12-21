@@ -1,19 +1,15 @@
-# 在工作流中自动化编排智能体 (Using in Workflows)
+# 在工作流中使用 (Using in Workflows) {: #using-in-workflows }
 
-**Agent 算子节点**是将 AI 智能体的大脑与决策能力深度植入全自动生产工作流的核心载体。与侧边栏中面向人类高频交互的对话助理不同，画布上的 Agent 节点能够作为离线、定时或事件驱动的自动化流水线的一个关键环节，消费来自上游各节点的异构数据输入，并将推理或结构化决策成果精确输出至下游管线。
+**Agent 节点**是将 AI 引入工作流的方式。与交互式对话的聊天侧边栏不同，Agent 节点作为自动化序列的一部分运行，从其他节点接收输入并将输出传递到下游。
 
----
+## 关键参数 (Key parameters) {: #key-parameters }
 
-## 核心配置参数 (Key parameters)
+- **provider** — 要使用的 AI 提供商（与您在[提供商 (Providers)](./providers/index.md) 中配置的提供商相匹配）
+- **prompt model** — 来自该提供商的特定模型
+- **rulesets** — 连接一个 Ruleset 节点或 TextInput 以塑造智能体的行为；工作流中不支持技能 (skills)
+- **tools** — 赋予智能体的工具能力
+- **output_schema** — 可选地将输出约束为特定的 JSON 结构
 
-- **`provider` (模型服务商)** — 选择执行该任务的具体 AI 提供商（与你在 [模型提供商管理](./providers/index.md) 中登记的服务商完全对应）；
-- **`prompt model` (推理大模型)** — 选用该提供商旗下挂载的具体模型权重（如 GPT-4o、Claude 3.5 Sonnet、Qwen3 等）；
-- **`rulesets` (规则集输入)** — 连入 Ruleset 节点或 Text Input 节点，以注入当前节点专属的思维规范、身份定位与限制条款（注意：面向侧边栏的 `.agents/skills` 技能包目前暂不直接用于离线工作流节点）；
-- **`tools` (外挂工具集)** — 为该智能体节点挂载计算器、日期换算或 MCPTask 等特定执行工具；
-- **`output_schema` (结构化输出约束)** — 支持通过严格的 JSON Schema 强制大模型将思考结果规整为特定的 JSON 结构输出，便于下游节点无缝反序列化解析。
+## 完整参考 (Full reference) {: #full-reference }
 
----
-
-## 完整算子技术手册 (Full reference)
-
-关于 Agent 算子节点的完整参数规格、强类型 JSON Schema 校验范例以及常见生产排查技巧，请参阅专门的 [Agent 节点参考手册](../../nodes/agents/create_agent.md)。
+有关完整的参数列表、输出架构示例和常见问题，请参阅 [Agent 节点参考文档](https://github.com/griptape-ai/griptape-nodes-library-standard/blob/main/docs/nodes/agents/Agent.md)。

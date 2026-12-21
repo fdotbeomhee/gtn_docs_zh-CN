@@ -1,41 +1,35 @@
-# 常见问题答疑 (Frequently Asked Questions)
+# 常见问题解答 (Frequently Asked Questions) {: #frequently-asked-questions }
 
-!!! tip "遇到具体报错或异常？"
+!!! tip
 
-    如果你正在排查某个具体的错误弹窗或异常，请参阅 [故障排错指南 (Troubleshooting)](troubleshooting.md)，了解高频报错的根因与恢复方案。
+    正在排查某个特定问题或错误？请参阅[故障排查 (Troubleshooting)](troubleshooting.md)，了解常见问题及其恢复方法。
 
----
+## 我的工作区在哪里（我的文件保存在哪里）？ {: #where-is-my-workspace-where-do-my-files-save }
 
-## 我的工作区在哪里（文件保存在哪里）？
+已保存的工作流等文件均保存在工作区目录（Workspace Directory）中。
 
-所有保存的工作流文件、项目以及中间资产均保存在**工作区目录 (Workspace Directory)** 中。
+您可以在 Griptape Nodes 编辑器中找到工作区目录的路径：
 
-你可以随时在 Griptape Nodes 编辑器中查看当前的工作区路径：
+1. 打开 Griptape Nodes 编辑器。
+1. 打开现有工作流或创建一个空白工作流。
+1. 点击“Settings”。
+1. 选择“Configuration Editor”。
+1. 点击最左侧一列中的“Griptape Nodes Settings”（若尚未选中）。
+1. 路径列在“Workspace Directory”下方。
 
-1. 打开 Griptape Nodes 编辑器；
-2. 打开任意工作流或新建空白工作流；
-3. 点击顶部的 **Settings**（设置）；
-4. 选择 **Configuration Editor**（配置编辑器）；
-5. 点击最左侧一列中的 **Griptape Nodes Settings**（若尚未选中）；
-6. 在右侧面板中即可查看 **Workspace Directory** 对应的物理磁盘路径。
-
-如果你当前未启动编辑器，也可以在命令行终端中运行以下命令直接查询工作区路径：
+如果您未运行编辑器，请运行以下命令，它会报告您的工作区目录：
 
 ```bash
 gtn config show | grep workspace
 ```
 
----
+## 我可以在与编辑器不同的机器上运行引擎吗？ {: #can-i-run-the-engine-on-a-different-machine-than-the-editor }
 
-## 执行引擎与编辑器可以运行在不同的机器上吗？
+引擎（Engine）和编辑器（Editor）可以运行在完全不同的机器上。请记住，您保存的任何文件或注册的节点库都将存储在运行引擎的机器上。因此，如果您在查找文件时没有立即找到，请再次确认引擎当前运行在哪台机器上。
 
-**完全可以。** 后端引擎与前端编辑器完全解耦，支持跨机器分布式运行。需要注意的是：**你保存的任何工作流文件以及注册的算子库，均物理存储在运行后端引擎的机器上**。因此，如果你在画布上发现找不到先前保存的文件，请首先确认你的浏览器当前连接的是哪一台物理机器上运行的引擎实例。
+## Griptape Nodes 安装在哪里？ {: #where-is-griptape-nodes-installed }
 
----
-
-## Griptape Nodes 的程序安装目录在哪里？
-
-如果你需要定位 Griptape Nodes 在本机的确切安装路径，可以运行以下命令进行精准探测：
+想查找 Griptape Nodes 的确切安装位置？以下命令将为您显示其精确安装路径：
 
 === "macOS / Linux"
 
@@ -49,133 +43,121 @@ gtn config show | grep workspace
     Split-Path (Split-Path (Get-Command griptape-nodes).Source)
     ```
 
----
+## 我可以查看或编辑配置文件吗？ {: #can-i-see-or-edit-my-config-file }
 
-## 我可以查看或编辑底层的配置文件吗？
+要获取配置文件路径，请前往编辑器顶部的 Settings 菜单，然后选择 **Copy Path to Settings**。这会将配置文件路径复制到您的剪贴板中。
 
-在编辑器中，点击顶部菜单栏的 **Settings**，然后选择 **Copy Path to Settings**（复制设置文件路径）。系统会将配置文件的绝对路径自动复制到你的系统剪贴板中。
+如果您习惯在命令行中工作，也可以使用：
 
-如果你习惯使用命令行终端，直接运行以下命令即可打印全量配置：
-
-```bash
+```
 gtn config show
 ```
 
----
-
 <a id="initial-setup"></a>
-## 初始引导跳过后，后续如何补充安装 Advanced Media 算子库？ {: #how-do-i-install-the-advanced-media-library-after-initial-setup }
+## 初始设置后如何安装 Advanced Media Library？ {: #how-do-i-install-the-advanced-media-library-after-initial-setup }
 
-关于算子库的全局安装与生命周期治理（包括非 Advanced Media 的第三方库），请参阅 [算子库管理手册](guides/libraries.md)。
+关于安装和管理节点库（包括非 Advanced-Media 库）的完整说明，请参阅[节点库 (Libraries)](guides/libraries.md)。
 
-如果你在初次安装配置时跳过了 Advanced Media 库，后续可以随时通过在终端运行以下命令重新唤起引导：
+如果您在初始设置期间选择跳过了安装 Advanced Media Library，但现在希望添加它，可以通过运行以下命令进行安装：
 
 ```bash
 gtn init
 ```
 
-此命令将重新进入初始化交互流程。直接按回车（Enter）保持你现有的工作区与 Griptape Cloud API Key 配置不变。当控制台弹出以下确认提示时：
+这将重新启动设置流程。您可以按 Enter 键保留现有的工作区和 Griptape Cloud API Key 设置。当出现以下提示时：
 
-```text
+```
 Register Advanced Media Library? [y/n] (n):
 ```
 
-键入 **y** 回车即可自动安装该库；键入 **n** 则跳过。
+按 **y** 安装 Advanced Media Library，或按 **n** 跳过安装。
 
-!!! note "模型权重额外准备"
+!!! note
 
-    Advanced Media 算子库中的部分专业节点依赖特定的深度学习模型权重。这些权重需要根据需要单独下载配置。请参阅各算子节点的官方技术文档获取具体的模型规格要求与下载链接。
+    Advanced Media Library 中的某些节点需要特定模型才能正常运行。您需要单独安装这些模型。
 
----
+    请查阅各节点的文档以确定哪些节点需要哪些模型；每篇文档都包含指向具体依赖要求的链接。
 
-## Advanced Media 算子库中被弃用的旧节点去哪儿了？
+## Advanced Media Library 中已弃用的节点去哪里了？ {: #what-happened-to-deprecated-nodes-from-the-advanced-media-library }
 
-在版本 0.64.0 中，官方彻底清理并移除了 Advanced Media 库中先前已被标记为弃用 (Deprecated) 的旧算子节点，并全面替换为更轻量、模块化程度更高的全新架构。
+0.64.0 版本移除了 Advanced Media Library 中已弃用的节点。这些节点此前已被标记为弃用，并已替换为更灵活的替代节点。
 
-如果你的历史工作流中仍包含这些旧节点，请参阅官方开源仓库中的 [MIGRATION.md 迁移指南](https://github.com/griptape-ai/griptape-nodes/blob/main/MIGRATION.md)。该指南提供了：
+如果您的工作流使用了已弃用的节点，请参阅 [MIGRATION.md](https://github.com/griptape-ai/griptape-nodes-engine/blob/main/MIGRATION.md) 迁移指南。该综合指南提供了：
 
-- 详尽的被废弃节点与全新替代节点的 1:1 对照矩阵；
-- 图文分步迁移指导教程；
-- 替代节点的工作流连线拓扑示例；
-- 全新 Diffusion Pipeline Builder（扩散模型流水线构建器）架构详解。
+- 已移除节点及其对应替代节点的完整列表
+- 分步迁移说明
+- 替代节点的可视化示例
+- 关于全新 Diffusion Pipeline Builder 系统的详细信息
 
-该迁移指南完整覆盖了图像处理、扩散流水线装配、高画质超分辨率放大 (Upscaling) 以及 LoRA 注入等所有被重构的节点体系。
+迁移指南涵盖了所有已弃用的图像处理、扩散流水线（diffusion pipeline）、超分辨率放大（upscaling）和 LoRA 节点的替代方案。
 
----
+## 如何卸载 Griptape Nodes？ {: #how-do-i-uninstall-griptape-nodes }
 
-## 如何彻底卸载清理 Griptape Nodes？
+请参阅[卸载 Griptape Nodes (Uninstalling Griptape Nodes)](uninstalling.md)。
 
-请参阅 [卸载 Griptape Nodes 指南](uninstalling.md)。
+## 如何更新 Griptape Nodes？ {: #how-do-i-update-griptape-nodes }
 
----
+Griptape Nodes 每次运行时都会自动检查是否需要更新。如果需要，系统会提示您输入 (y/n) 进行确认。回答 y 即可自动更新到最新版本的引擎。
 
-## 如何将 Griptape Nodes 升级至最新版本？ {: #how-do-i-update-griptape-nodes }
-
-在命令行模式下，Griptape Nodes 在每次启动运行时均会自动检查是否有可用更新。若检测到新版本，控制台会弹出 `(y/n)` 升级确认提示。输入 `y` 即可自动执行平滑升级。
-
-如果你希望**主动手动升级**，随时可以在终端中运行以下命令：
+如果您希望*手动*更新，可以随时使用以下任一命令组合：
 
 ```bash
 griptape-nodes self update
 griptape-nodes libraries sync
 ```
 
-或使用简写别名命令：
+或
 
 ```bash
 gtn self update
 gtn libraries sync
 ```
 
----
+## 在哪里可以提供反馈或提问？ {: #where-can-i-provide-feedback-or-ask-questions }
 
-## 如何提交反馈或与官方社区交流？ {: #where-can-i-provide-feedback-or-ask-questions }
+您可以通过以下多个渠道与我们联系：
 
-你可以通过以下渠道随时联系团队与全球社区开发者：
+- [官方网站 (Website)](https://www.griptape.ai) - 访问我们的主页了解常规信息
+- [Discord](https://discord.com/invite/rpWWNmgGv9) - 加入我们的社区进行提问和讨论
+- [GitHub](https://github.com/griptape-ai/griptape-nodes) - 提交问题（Issues）或为代码库做出贡献
 
-- [官方网站 (Website)](https://www.griptape.ai) —— 获取产品通识与官方动态；
-- [Discord 官方社区](https://discord.com/invite/rpWWNmgGv9) —— 参与技术问答、工作流交流与实时答疑；
-- [GitHub 开源仓库](https://github.com/griptape-ai/griptape-nodes) —— 提交 Issue 缺陷报告或提交 PR 贡献代码。
+每个文档页面页脚（右下角）的三个图标也提供相同的链接。
 
-这些链接也常驻在每一篇官方文档右下角的底部导航图标中。
+## 如何测试尚未发布的功能？ {: #how-can-i-test-out-unreleased-features }
 
----
+如果您有兴趣测试尚未发布的功能，可以安装 Griptape Nodes 的预发布构建版本（pre-release builds）。
 
-## 如何尝鲜体验尚未发布的预览版特性？
+!!! warning
 
-如果你希望提前测试未发布的最新前沿特性，可以切换安装 Griptape Nodes 的预发布预览版 (Pre-release)。
+    预发布构建版本不保证稳定性，可能包含错误或尚未完成的功能。请自行承担使用风险。
 
-!!! warning "预览版稳定性风险提示"
+如果您使用 Griptape Nodes Desktop，请在[应用设置 (App Settings)](guides/desktop/app_settings.md#release-channels) 中将 **Release Channel** 切换为 **Nightly**。Nightly 构建版本每天发布，随应用一起捆绑预发布版本的引擎和编辑器构建。您可以随时切回 **Stable**，无需重新安装。
 
-    预发布构建版未经过全面的生产级回归测试，可能包含未知的缺陷 (Bugs) 或处于半成品的未完工特性。请自担风险并在非生产环境中进行测试评估。
+如果您自行安装引擎，预发布版引擎每天会向 [latest](https://github.com/griptape-ai/griptape-nodes-engine/releases/tag/latest) 标签发布两次。
 
-如果你使用的是 **Griptape Nodes Desktop 桌面客户端**，只需在[应用设置 (App Settings)](guides/desktop/app_settings.md#release-channels) 中将 **Release Channel** 切换为 **Nightly** 即可。Nightly 每夜版本每日自动打包构建，将前沿引擎与前沿编辑器一并封装分发。你可以随时在设置中一键切回 **Stable** 稳定版，无需重新下载安装。
+若要切换到预发布更新通道，请运行以下命令：
 
-如果你是**通过命令行独立安装引擎**，预发布引擎版本每天会两次自动打包发布至 GitHub 的 [latest](https://github.com/griptape-ai/griptape-nodes/releases/tag/latest) Release Tag 标签下。
-
-运行以下命令即可切换至预发布构建版：
-
-```bash
+```
 uv tool uninstall griptape-nodes
 uv tool install git+https://github.com/griptape-ai/griptape-nodes.git@latest --reinstall --force --python 3.12
 ```
 
-该命令将卸载当前的 Griptape Nodes 引擎，并从 GitHub 仓库拉取最新提交进行强行构建安装。
+这将卸载当前版本的 Griptape Nodes，并从 GitHub 仓库安装最新的预发布构建版本。
 
-!!! info "工作区与工程不受影响"
+!!! info
 
-    执行 `uv tool uninstall griptape-nodes` 仅仅卸载执行引擎的 Python 虚拟环境，**绝不会删除或破坏你现有的任何项目工程、工作流文件或设置数据**。
+    使用 `uv tool uninstall griptape-nodes` 进行卸载不会移除您现有的项目或设置。它仅移除 Griptape Nodes 引擎本身。
 
-安装完成后，运行 `gtn self version` 进行验证。此时输出的版本号会明确附带 Git Commit 哈希标识：
+您可以通过运行 `gtn self version` 确认是否切换成功。您的版本号应显示对某个 git commit 的引用：
 
-```text
+```
 gtn self version
 v0.31.0 (git - e172e80)
 ```
 
-后续若需切回官方正式稳定版，重新运行标准安装命令即可：
+若要切换回稳定发布通道，请运行以下命令：
 
-```bash
+```
 uv tool uninstall griptape-nodes
 uv tool install griptape-nodes
 ```

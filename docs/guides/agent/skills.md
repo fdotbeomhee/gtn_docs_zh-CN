@@ -1,16 +1,14 @@
-# 专业领域技能包 (Skills)
+# 技能 (Skills) {: #skills }
 
-**技能包 (Skills)** 是采用 Markdown 格式组织的领域知识指令库，它赋予了智能体专属于特定业务场景的操作规范、代码范式或专业领域知识体系。技能包不仅在引擎启动时被自动扫描加载，而且在**每次运行时均会动态热重载**，这意味着你对技能文档所做的任何编辑修改无需重启软件即可即刻生效。
+技能 (Skills) 是为智能体提供额外指令或领域知识的 Markdown 文件——在启动时自动加载，并在每次运行时重新加载，因此修改后无需重启引擎即可立即生效。
 
-Griptape Nodes 出厂即随附了一套专门用于自动搭建、排查与运行工作流的原生技能包；你可以在其并排路径下自由扩充企业私有技能。
+Griptape Nodes 内置了一项用于构建和运行工作流的技能。您可以在其旁边添加自己的自定义技能。
 
----
+## 技能文件的存放位置 (Where to put skills) {: #where-to-put-skills }
 
-## 技能包物理文件存放目录规范 (Where to put skills)
+在您的工作区目录下创建一个 `.agents/skills/` 文件夹，并为每个技能创建一个单独的子文件夹，其中包含一个 `SKILL.md` 文件：
 
-在当前工作空间物理根目录下创建名为 `.agents/skills/` 的文件夹，并为每一个独立的技能包创建一个子文件夹，文件夹内部放置核心定义文件 `SKILL.md`：
-
-```text
+```
 <workspace_directory>/
 └── .agents/
     └── skills/
@@ -20,58 +18,78 @@ Griptape Nodes 出厂即随附了一套专门用于自动搭建、排查与运�
             └── SKILL.md
 ```
 
-系统默认的工作空间目录通常位于启动引擎处的 `GriptapeNodes/` 文件夹下。你可以通过顶部菜单 **Settings → File System → Workspace Directory** 查看你当前确切的物理绝对路径。
+默认工作区目录是您启动引擎所在目录下的 `GriptapeNodes/`。您可以在 **Settings → File System → Workspace Directory** 中查看确切路径。
 
----
+## 技能文件格式 (Skill file format) {: #skill-file-format }
 
-## 技能文件语法格式 (Skill file format)
-
-每一份 `SKILL.md` 均由顶部的 YAML Frontmatter 元数据块与正文 Markdown 规范组成：
+每个 `SKILL.md` 都是一个带有 YAML 前置元数据 (frontmatter) 块的 Markdown 文件：
 
 ```markdown
 ---
 name: my-skill-name
-description: 阐明该技能的具体用途、适用场景以及智能体何时应当自主激活它。
+description: What this skill does and when the agent should use it.
 ---
 
-# 技能标题 (Skill title)
+# Skill title
 
-此处撰写智能体在该技能被命中激活时应当严格遵循的作业指导、参考资料或特定专业领域知识。
-可使用清晰直白的自然语言描述——智能体在运行时会将整篇文档作为高权重上下文进行阅读与理解。
+Instructions, reference material, or domain knowledge the agent should apply
+when this skill is relevant. Write in plain English — the agent reads this as
+part of its context.
 ```
 
-- **`name`**：必须与所在的子文件夹名称严格保持一致；
-- **`description`**：向智能体的大模型语义调度器简要说明本技能的解决场景，帮助智能体精准做出激活决策；
-- **Markdown 正文**：篇幅不受限制——可自由组织代码范例、多步排查手册、参数对照表格等。
+`name` 必须与该技能所在的文件夹名称一致，`description` 则告知智能体何时应该使用该技能。正文内容长短不限——代码片段、分步说明、参考表格等均可。
 
----
+如果某个 `SKILL.md` 的前置元数据有误，智能体会跳过该技能并在日志中记录一条包含该文件名的警告。您的其他技能仍会正常加载。
 
-## 实战示范：企业文案规范技能包 (House style guide)
+在前置元数据中添加 `disable-model-invocation: true` 可以将技能保留在文件夹中而不提供给智能体调用。但智能体在使用其他技能时仍然可以读取该技能的文件，因此若要将其完全设为私有，请将该技能移出该文件夹。
+
+## 附带文件 (Bundled files) {: #bundled-files }
+
+技能文件夹中除了 `SKILL.md` 外还可以包含更多文件，例如参考文档、模板或数据文件。请在技能的说明中提及它们：
+
+```
+my-skill/
+├── SKILL.md
+└── references/
+    └── color-palette.md
+```
+
+当智能体使用该技能时，它会获知该技能文件夹所在的位置，并可以浏览和读取其中的文件，包括脚本、图像和 PDF。请使用文件在技能文件夹内的相对路径（如 `references/color-palette.md`）来引用它们。智能体只能读取文件，无法修改它们。
+
+只要符号链接 (symlink) 指向技能文件夹内部的位置，文件就可以是符号链接。智能体看不到指向技能文件夹外部的链接，因此技能无法读取您计算机上的其他文件。技能文件夹本身也可以是一个符号链接。
+
+## 不支持的功能 (What isn't supported) {: #what-isnt-supported }
+
+Griptape Nodes 遵循 [Agent Skills 规范](https://agentskills.io/specification)，但有以下例外：
+
+- 智能体可以读取技能的脚本，但无法运行它们。如果某个技能的说明中要求“运行 `scripts/extract.py`”，则该操作不会生效。
+- 智能体可以读取图像和 PDF，但无法读取其他二进制文件。
+- 改变技能运行方式的前置元数据字段（例如 `allowed-tools` 和 `model`）会被忽略。引擎会在日志中记录一条警告，指明该技能和被忽略的字段。
+- 超过 1,024 个字符的 `description` 仍会加载，但会在日志中记录一条警告。
+- `license`、`compatibility` 和 `metadata` 会被接受，但不会被检查或使用。
+
+## 示例：内部写作风格指南 (Example: a house style guide) {: #example-a-house-style-guide }
 
 ```markdown
 ---
 name: writing-style
-description: 在拟定文案、撰写文档或审阅编辑文本时应用我们团队的统一行文规范。
+description: Apply our house style when drafting or editing text.
 ---
 
-# 企业技术文档撰写规范指南
+# Writing Style Guide
 
-- 标题统一采用句首大写（Sentence case），切勿全大写。
-- 优先选用主动语态，减少冗长的被动句式。
-- 杜绝晦涩的内部黑话；专业技术术语在首次出现时必须附带简明释义。
-- 单个句子的长度尽量控制在 25 个单词（或 40 个中文字符）以内，保持节奏紧凑。
+- Use sentence case for headings, not title case.
+- Prefer active voice.
+- Avoid jargon; explain technical terms on first use.
+- Maximum sentence length: 25 words.
 ```
 
----
+## 热重载 (Hot reload) {: #hot-reload }
 
-## 零重启即时热重载 (Hot reload)
+!!! tip
 
-!!! tip "无需重启引擎"
+    技能会被自动识别——无需重启引擎。在 `.agents/skills/` 下添加一个新的技能文件夹后，您发送的下一条消息即可立即使用它。
 
-    技能包系统具备全自动监听能力。只要在 `.agents/skills/` 下新建或编辑了技能文档，你在对话面板中**发送的下一条消息便会立即享受到最新技能的赋能**，开发调试极其顺畅。
+## 相关资源 (Related) {: #related }
 
----
-
-## 扩展学习资源
-
-- [Agent Skills 官方权威标准文档 (agentskills.io)](https://agentskills.io/home) — 深入了解技能包生态的底层规范与高级能力。
+- [Agent Skills 文档](https://agentskills.io/home) — 技能格式与功能的完整参考指南

@@ -50,6 +50,7 @@ nav:
   - 快速入门:                      # Get Started
       - 概述: index.md
       - 安装: installation.md
+      - 离线与代理安装: offline_and_proxy_installs.md
       - 卸载: uninstalling.md
       - 架构: architecture.md
       - 教程:
@@ -65,18 +66,21 @@ nav:
   - 指南:                        # Guides
       - 桌面应用:
           - 应用设置: guides/desktop/app_settings.md
+          - 桌面环境变量: guides/desktop/environment_variables.md
       - 编辑器:
           - 概述: guides/editor/index.md
           - 快捷键: guides/editor/keyboard_shortcuts.md
           - 节点操作指南: guides/editor/working_with_nodes.md
           - 节点分组: guides/editor/node_groups.md
           - 运行工作流: guides/editor/running_workflows.md
+          - 撤销与重做: guides/editor/undo_and_redo.md
           - 媒体查看器与编辑器: guides/editor/media_editors.md
           - 管理模型与库: guides/editor/managing_models_and_libraries.md
           - Beta 测试功能: guides/editor/beta_features.md
       - 智能体:
           - 概述: guides/agent/index.md
           - 对话线程: guides/agent/threads.md
+          - 审批 (Approvals): guides/agent/approvals.md
           - 在工作流中使用: guides/agent/using_in_workflows.md
           - 自定义配置:
               - 个性化: guides/agent/personalization.md
@@ -91,7 +95,13 @@ nav:
                   - 自定义 (兼容 OpenAI): guides/agent/providers/custom.md
       - 引擎:
           - 引擎配置: guides/configuration.md
+          - 传输层 (Transports): guides/transports.md
+          - 本地运行编辑器: guides/local_editor.md
+          - 运行纯本地管线: guides/local_pipeline.md
           - 节点库: guides/libraries.md
+          - 受管环境: guides/managed_environment.md
+          - 在另一台计算机上运行节点: guides/run_nodes_on_another_computer.md
+          - 通过 Griptape Cloud 在远程引擎上运行库: guides/remote_engine_through_cloud.md
       - 项目系统:
           - 概述: guides/projects/index.md
           - 在 GUI 中管理项目: guides/projects/gui_guide.md
@@ -109,7 +119,9 @@ nav:
       - 工作流:
           - 工作流变量: guides/variables.md
           - 资产与输出: guides/assets.md
+          - 模板 (Templates): guides/templates.md
           - 工作流版本: guides/workflow_versions.md
+          - 制品溯源 (Provenance): guides/provenance.md
           - 工作流发布: guides/publishing.md
       - MCP:
           - 概述: guides/mcp/index.md
@@ -319,10 +331,13 @@ nav:
           - OCIO Color Parameters: libraries/opencolorio/ocio_color_parameters.md
       - OpenEXR:
           - 概述: libraries/openexr/index.md
+          - Read EXR: libraries/openexr/read_exr.md
           - Load EXR: libraries/openexr/load_exr.md
+          - Load EXR Sequence: libraries/openexr/load_exr_sequence.md
           - Display EXR Part: libraries/openexr/display_exr_part.md
           - Display EXR Channel: libraries/openexr/display_exr_channel.md
           - Save EXR: libraries/openexr/save_exr.md
+          - EXR Sequence to Preview: libraries/openexr/exr_sequence_to_preview.md
       - Nuke:
           - 概述: libraries/nuke/index.md
           - Nuke Start Flow: libraries/nuke/nuke_start_flow.md
@@ -337,9 +352,11 @@ nav:
           - 参数 UI 参考: development/custom_nodes/parameter_ui_reference.md
           - 执行与生命周期: development/custom_nodes/execution_and_lifecycle.md
           - 项目系统: development/custom_nodes/project_system.md
+          - 直接提供商预算: development/custom_nodes/direct_provider_budgets.md
           - 最佳实践与错误处理: development/custom_nodes/error_handling.md
           - 编写节点库: development/custom_nodes/authoring_libraries.md
           - 高级库: development/custom_nodes/advanced_libraries.md
+          - 节点库文档编写: development/custom_nodes/library_documentation.md
           - 传递不可序列化值: development/custom_nodes/passing_unserializable_values.md
           - 自定义部件 (Widgets): development/custom_nodes/custom_widgets.md
           - 模式与示例: development/custom_nodes/examples.md

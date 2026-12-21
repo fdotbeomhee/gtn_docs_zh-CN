@@ -1,154 +1,140 @@
-# 私有化本地部署极速上手 (On-Premises Quick Start)
+# 本地部署快速入门 (On-Premises Quick Start) {: #on-premises-quick-start }
 
-本指南是从零构建企业级私有化本地部署的最短路径：在内网搭建一台 [Admin Server 管理服务器](admin_server.md)，通过 [Admin Dashboard 管理看板](admin_dashboard.md) 分发授权席位，并将内网工作站上的 Griptape Nodes 桌面客户端统一收敛，仅通过该中继服务器与 Griptape Cloud 建立受信连接。
+这是从零搭建一套可用本地部署（On-premises）环境的最短路径：在您的内网中部署一台[管理服务器 (Admin Server)](admin_server.md)，从[管理看板 (Admin Dashboard)](admin_dashboard.md) 签发授权席位，并让桌面应用程序仅通过该服务器访问 Griptape Cloud。各个实例指向 Admin Server 而非 `cloud.griptape.ai`，因此您只需管理一条出站规则，并在单一位置集中审计出站流量。
 
-内网客户端将不再直接连接公网的 `cloud.griptape.ai`，而是统一指向 Admin Server。企业因此获得了**单点出口防火墙策略管控**以及**全量出站流量集中审计**的能力。
+如果您的实例已经可以直接访问 `cloud.griptape.ai`，且这在您的环境中是可以接受的，则无需执行以下任何步骤。
 
-> 若工作站本身已具备合法直接访问 `cloud.griptape.ai` 的公网权限，且符合安全合规要求，则无需部署此套私有化架构。
+步骤 1 至 4 由管理员一次性完成。步骤 5 至 7 是面向每位用户的分发流程。
 
-第 1 至 4 步由企业 IT 管理员一次性配置；第 5 至 7 步为向终端用户的席位铺设流程。
+## 开始之前 {: #before-you-start }
 
----
+您需要准备：
 
-## 前置环境准备
+- **Admin Server 二进制程序。** 面向企业客户提供——请[联系 Foundry](https://www.foundry.com/products/griptape/request-demo) 获取。
+- **拥有目标部署组织的 Griptape Cloud 账号。** Admin Dashboard 仅对组织所有者显示。
+- **内网中的一台主机**，允许向 `cloud.griptape.ai` 发起出站 HTTPS 连接，且您的工作站可以通过其监听端口（默认为 `8080`）访问该主机。其他任何 Griptape Nodes 实例均无需互联网访问权限。
+- **一台联网的管理机器。** Admin Dashboard 直接与 Griptape Cloud 通信，因此无法在完全封闭隔离的内网机器上使用——详见步骤 1。
 
-在开始之前，请确保具备以下资产与网络条件：
+## 1. 创建 Griptape Cloud API 密钥 {: #1-create-a-griptape-cloud-api-key }
 
-- **Admin Server 二进制可执行文件**：企业版专享分发产物 —— [联系 Foundry 商务团队](https://www.foundry.com/products/griptape/request-demo) 获取；
-- **企业主 Griptape Cloud 组织所有者账号**：Admin Dashboard 仅对 Organization Owner 开放展示；
-- **企业内网服务器主机**：允许向外通过 HTTPS 访问 `cloud.griptape.ai`，并开放指定内网端口（默认为 `8080`）供工作站访问。内网其他所有工作站均无需任何公网访问权限；
-- **一台联网的管理操作机**：用于访问 Admin Dashboard 进行发证与策略配置（控制台直连云端，不能在完全断网的机房机器上直接打开看板）。
+Admin Server 需要一个 **Griptape Cloud API 密钥**才能启动。它与您在步骤 5 中签发给用户的**许可证密钥 (license keys)** 不同：API 密钥用于向 Griptape Cloud 验证 Admin Server 自身的身份，只需创建一次，且归属于您而非某个席位。
 
----
+该密钥来自 **Admin Dashboard**，因此此时尚无需安装任何软件——从任意联网浏览器登录 [nodes.griptape.ai](https://nodes.griptape.ai) 的 Web 编辑器即可。如果您已经在运行桌面应用程序，操作方式完全相同；两者使用相同的界面。
 
-## 步骤 1：生成 Griptape Cloud API Key
+1. 通过 **Login or Sign-Up** 登录。您必须是目标部署组织的所有者。
+1. 打开 **Admin Dashboard**：
+    - **Web 编辑器** — 左下角的用户菜单。看板会替换编辑器视图；点击 **Back to Editor** 可返回。
+    - **桌面应用程序** — 右上角的个人资料菜单。看板会在独立窗口中打开。
+1. 看板默认打开 **License Keys** 页面。此时尚无需发放席位，请忽略许可证表格并点击统计栏中的 **API Keys** 磁贴。
+1. 创建一个密钥。密钥值**仅显示一次**——请立即复制。
 
-Admin Server 启动时必须加载 **Griptape Cloud API Key**。该 API Key 用于向云端证明 Admin Server 代表该企业组织，与后续颁发给普通用户的席位许可证（License Keys）属于不同层级的凭据。
+![License Keys 页面统计栏中高亮显示 API Keys 磁贴](../assets/img/enterprise/on_premises_quick_start-api_keys_tile.png)
 
-通过任意联网计算机的浏览器登录 Web 编辑器进入管理看板：
+该密钥不会用于请求转发路径。它仅用于确认运维人员拥有 Griptape 组织——用户应用程序仍然发送各自的 `Authorization` 请求头，Admin Server 会将其原样转发。
 
-1. 点击 **Login or Sign-Up** 登录，确保切换至你所管辖的企业组织；
-2. 打开 **Admin Dashboard**：
-    - **Web 编辑器**：点击左下角的用户菜单，看板将替换当前视图；点击 **Back to Editor** 可随时返回；
-    - **桌面客户端**：点击右上角的个人资料菜单，看板将在独立窗口中弹出。
-3. 默认进入 **License Keys** 页面。此时点击顶部统计栏中的 **API Keys** 卡片；
-4. 点击新建 API Key。系统**仅展示一次完整明文**，请立即复制并妥善保管。
+## 2. 安装 Admin Server {: #2-install-the-admin-server }
 
-![License Keys 页面中高亮标出的 API Keys 卡片](../assets/img/enterprise/on_premises_quick_start-api_keys_tile.png)
+在选定的主机上解压归档包。其中包含：
 
-该 Key 不参与具体算子业务的鉴权流转。客户端的算子调用依然遵循自身的 Bearer 鉴权，Admin Server 会原样透传。
+- `server` — 二进制可执行文件
+- `config.example.yaml` — 可供复制、编辑和使用的配置模板
+- `README` 和 `LICENSE`
 
----
+## 3. 配置 Admin Server {: #3-configure-the-admin-server }
 
-## 步骤 2：解压与安装 Admin Server
-
-在选定的内网中继服务器上解压安装包，目录结构如下：
-
-- `server` —— 主运行二进制可执行文件
-- `config.example.yaml` —— 配置模版样例
-- `README` 与 `LICENSE`
-
----
-
-## 步骤 3：配置 Admin Server
-
-最关键的必要配置是通过环境变量注入此前获取的 API Key：
+唯一必须设置的是 API 密钥环境变量：
 
 ```bash
 export GT_CLOUD_API_KEY="gt-..."
 ```
 
-服务器在启动引导时会立即验证该 Key 的合法性，校验失败则拒绝启动。配置文件本身仅允许指定读取该密钥的环境变量名，**严禁将明文密钥直接硬编码写入配置文件**。
+服务器会在启动时校验该密钥，若未设置则无法启动。配置文件只记录用于读取密钥的环境变量名称；密钥本身绝不会写入文件中。
 
-`config.yaml` 配置文件是**完全可选的**。若无定制需求，直接启动 `./server` 会采用出厂安全缺省配置与环境变量覆盖项。
+配置文件是**可选的**。不带配置文件直接运行 `./server` 即可正常启动——缺少 `config.yaml` 不会报错，服务器会自动回退使用内置默认值外加任何环境变量覆盖项。如果默认设置符合您的需求，可直接跳至步骤 4 启动服务。
 
-!!! note "检查版本并确认默认超时时间"
+!!! note "信任默认值之前请先检查版本"
 
-    运行 `./server -version`。仅在 Admin Server 0.3.0 及更高版本上才建议采用无配置默认启动。在更早版本中，`read_timeout` 与 `write_timeout` 默认为 `30s`，可能导致长时流式输出中断 —— 详见 [Admin Server 配置手册](admin_server.md#configuration)。
+    请运行 `./server -version`。只有在 Admin Server 0.3.0 及更高版本中，不配置直接采用默认值才是安全的。早期版本默认将 `read_timeout` 和 `write_timeout` 设为 `30s`，这会导致流式回复在中途被截断——关于应如何修改设置，请参阅[管理服务器：配置说明](admin_server.md#configuration)。
 
-若需自定义监听端口或日志输出，拷贝模版进行编辑：
+若需修改某项配置，请复制随附的模板，而不必从头编写：
 
 ```bash
 cp config.example.yaml config.yaml
 ```
 
-配置生效优先级：**环境变量 > 配置文件 (`config.yaml`) > 原生出厂缺省值**。
+配置按以下顺序解析：内置默认值，然后是配置文件，最后是环境变量。环境变量始终优先。
 
----
+该文件包含四个配置块——`server`、`upstream`、`logging` 和 `forwarding`（在 0.4.0+ 中还支持 `tunnel`）。关于逐项说明、默认值以及对应的环境变量，请参阅[管理服务器：配置说明](admin_server.md#configuration)。
 
-## 步骤 4：启动并验证服务
+## 4. 启动并验证 {: #4-start-and-verify }
 
 ```bash
-./server                      # 使用默认配置与环境变量启动
-./server -config config.yaml  # 显式指定配置文件启动
+./server                      # defaults plus environment overrides
+./server -config config.yaml  # if you created a config file
 ```
 
-服务的所有运行日志直接输出至标准输出（stdout/stderr），不额外落盘文本日志文件，推荐交由系统的 Systemd 或 Supervisor 进行托管捕获。
+服务器将日志输出到 stdout 和 stderr。它不会直接写入日志文件——如果您需要日志文件，请重定向输出流，或交由服务管理器收集。
 
-通过内网发起健康检查验证存活状态：
+检查服务是否正常运行：
 
 ```bash
 curl http://<admin-server-address>:8080/health
-# 正常响应：{"status":"ok"}
+# {"status":"ok"}
 ```
 
-若 API Key 缺失或无法连通 Griptape Cloud，服务会在标准错误中输出明确根因并立刻退出。
+如果 API 密钥缺失或无效，或者无法连接到上游，服务器会记录原因并直接退出而不提供服务。配置问题会在启动时立即暴露。
 
----
+## 5. 签发许可证密钥 {: #5-issue-license-keys }
 
-## 步骤 5：批量颁发席位许可证 (License Keys)
+回到 **Admin Dashboard**，前往 **License Keys → + Create License Key**：
 
-回到 **Admin Dashboard**，导航至 **License Keys → + Create License Key**：
+- **License Name(s)** — 每个席位一个名称。输入多个名称可一步批量创建。
+- **License Type** — 在编辑器中操作的真人用户选择 `Interactive`，自动化用途选择 `Headless`。创建后**不可更改**。
+- **Expiration Date** — 必填，介于即日起 1 至 730 天之间。
+- **Access Groups** — 立即将密钥添加到相应的访问组中。
 
-- **License Name(s)**：席位唯一标识名（支持批量填入多行名称一次性生成多个席位）；
-- **License Type**：
-    - `Interactive`：面向艺术家在图形编辑器中交互式操作；
-    - `Headless`：面向自动化渲染农场或 CI/CD 流水线节点。**一旦生成严禁更改类型**；
-- **Expiration Date**：强制有效期截止日（范围 1 至 730 天）；
-- **Access Groups**：将席位预先编入权限访问组（建议提前在策略面板配置好允许调用的模型、算子库与项目范围，参见 [Admin Dashboard 权限策略编辑器](admin_dashboard.md#permission-editor)）。
+每个令牌**仅显示一次**。请将其复制并交付给用户。如果令牌遗失，请对该许可证使用 **Reissue** 生成新令牌。
 
-每个生成的许可证 Token **仅在弹窗中展示一次**，请复制并分发给目标用户。若丢失，可在列表中点击 **Reissue** 重新生成。
+如果您打算限制席位可执行的操作——例如允许使用哪些节点库、节点、项目和模型——请先在侧边栏同名部分中构建您的**权限模板 (permission templates)** 和**访问组 (access groups)**。这两者都可以在创建密钥时直接分配，比事后补配更省力。Griptape 也随附了可直接附加使用的只读托管模板。请参阅[管理看板：权限编辑器](admin_dashboard.md#permission-editor)。
 
----
+## 6. 将 Griptape Nodes 分发到各工作站 {: #6-roll-out-griptape-nodes-to-workstations }
 
-## 步骤 6：向工作站分发桌面客户端
+在每台用户机器上安装**桌面应用程序**——请参阅[安装指南](../installation.md)。
 
-在内网各工作站电脑上统一安装 **Griptape Nodes 桌面客户端** —— 参见 [安装指南](../installation.md)。
+此处必须使用桌面应用，而非可选项。Web 编辑器由云端托管，并通过云端中继连接其引擎，不属于本地部署路径；本地部署运行的是通过直接 WebSocket 连接本地引擎的桌面应用程序。Web 编辑器适合作为管理员签发密钥的管理工具，但在本部署架构中不是供艺术家使用的编辑器。
 
-> **重要说明**：私有化部署场景下**必须使用桌面版客户端**。Web 版编辑器依托云端中继调度，无法适配纯内网环境；桌面客户端原生支持通过 WebSocket 直接连接内网引擎。工作站本身无需外网访问权限，仅需与 Admin Server 保持网络通畅。
+这些工作站机器**不需要**互联网访问权限。它们只需能够访问 Admin Server 即可。
 
-向每位用户提供两项凭据：
-1. 专属的许可证 Token 字符串；
-2. 企业 Admin Server 的内网服务地址（例如 `http://admin.internal.example.com:8080`）。
+向每位用户发送两项信息：
 
----
+1. 他们的许可证令牌。
+1. Admin Server 地址，例如 `http://admin.internal.example.com:8080`。
 
-## 步骤 7：工作站客户端激活
+## 7. 在每台工作站上激活 {: #7-activate-on-each-workstation }
 
-1. 启动 Griptape Nodes 桌面应用；
-2. 在登录欢迎界面，点击下方的 **Activate with a License**（使用许可证激活）；
-3. 将许可证字符串粘贴进 **License Key** 输入框；
-4. 在 **Griptape Server Endpoint** 地址框中，**将默认的 `https://cloud.griptape.ai` 替换为企业内网 Admin Server 地址**；
-5. 点击 **Activate License** 完成激活。
+1. 启动桌面应用程序。
+1. 在登录界面上，点击 **Activate with a License**，而不是常规登录。
+1. 将令牌粘贴到 **License Key** 中。
+1. 在 **Griptape Server Endpoint** 中，将 `https://cloud.griptape.ai` 替换为您的 Admin Server 地址。正是这一步使部署成为本地私有化部署。
+1. 点击 **Activate License**。
 
-客户端会自动记住该地址与席位。后续启动可在 **Saved licenses** 列表中免密一键登入。
+端点地址和许可证都会被记住。后续登录时，用户只需从 **Saved licenses** 中选择自己的密钥即可。关于此流程的界面截图，请参阅[使用管理服务器 (Using the Admin Server)](using_the_admin_server.md)。
 
----
+通过许可证激活的用户仅能获得编辑器。Admin Dashboard 绝不会对他们显示，因为许可证激活创建的会话背后没有云端账号。
 
-## 常见故障排查 (Troubleshooting)
+## 故障排查 {: #troubleshooting }
 
-**看不到 Admin Dashboard 菜单项？**  
-这表明你当前是使用普通许可证登入的，或者登录的账号不是该企业组织的 Owner 所有者。必须点击 **Login or Sign-Up** 使用主组织账号登入。
+**找不到 Admin Dashboard 菜单项。** 您使用的是许可证密钥而非云端账号登录，或者当前活动组织并非您所拥有。请通过 **Login or Sign-Up** 登录并检查组织切换器。
 
-其它关于 `502 Bad Gateway`、`403 {"error":"path not permitted"}` 路径拦截或 Token 激活异常的排查，请参阅：
-- [Admin Server 服务端运维排错指南](admin_server.md#troubleshooting)
-- [使用 Admin Server 客户端激活排错指南](using_the_admin_server.md#troubleshooting)
+其他所有问题——`502` 响应、`403 {"error":"path not permitted"}`、启动失败、上传失败以及激活问题——均记录在以下文档中：
 
----
+- [管理服务器：故障排查](admin_server.md#troubleshooting)：运维人员侧
+- [使用管理服务器：故障排查](using_the_admin_server.md#troubleshooting)：用户激活侧
 
-## 延伸阅读
+## 相关文档 {: #related }
 
-- [Admin Server 技术手册](admin_server.md) —— 深入了解网络配置、环境变量与反向代理策略
-- [Admin Dashboard 核心指南](admin_dashboard.md) —— 权限访问组、策略模版与席位生命周期管控
-- [使用 Admin Server 激活全流程](using_the_admin_server.md) —— 终端用户激活交互的详细图文手册
-- [底层系统架构总览](../architecture.md#on-premises-configuration) —— 探究 Admin Server 在拓扑网络中的物理中继位置
+- [安装指南 (Installation)](../installation.md)：安装 Griptape Nodes
+- [管理服务器 (Admin Server)](admin_server.md)：配置、环境变量和故障排查
+- [管理看板 (Admin Dashboard)](admin_dashboard.md)：许可证密钥、访问组和权限模板
+- [使用管理服务器 (Using the Admin Server)](using_the_admin_server.md)：终端用户激活流程
+- [系统架构：本地部署配置](../architecture.md#on-premises-configuration)：Admin Server 在架构中的位置

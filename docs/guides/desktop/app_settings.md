@@ -1,140 +1,148 @@
-# 桌面端应用设置 (App Settings)
+# 应用设置 (App Settings) {: #app-settings }
 
-Griptape Nodes Desktop 桌面客户端拥有独立的“应用设置 (App Settings)”面板，与编辑器顶部菜单栏的 **Settings**（设置）完全解耦。
+Griptape Nodes Desktop 拥有其独立的设置界面，与您从编辑器的 **Settings** 菜单访问的引擎和编辑器设置相互分离。应用设置 (App Settings) 涵盖了桌面应用程序自身所管理的各项配置：关闭方式、界面主题、传递给引擎的工作区、您的许可证、日志文件以及应用程序的自我更新方式。
 
-应用设置专门用于管理桌面客户端应用程序自身的外观与底层行为：关闭应用时的确认策略、窗口主题外观、分配给底层引擎的工作区根目录、企业许可证管理、诊断审计日志落盘，以及客户端自身的软件更新升级策略。
+有关启动时的配置项，请参阅[桌面环境变量 (Desktop Environment Variables)](environment_variables.md)。
 
----
+## 打开应用设置 (Opening App Settings) {: #opening-app-settings }
 
-## 唤起应用设置面板 (Opening App Settings)
+点击窗口右上角的您的名称，然后选择 **App Settings**。如果您是通过许可证密钥激活，而不是使用 Griptape 账户登录，该按钮将显示为 **Interactive license**（或您的具体许可证类型）而不是您的名称。
 
-点击窗口右上角的用户个人资料（你的姓名或头像），在下拉菜单中选择 **App Settings**。如果你是通过许可证密钥（License Key）激活的客户端而非个人账号，该按钮会显示为 **Interactive license**（交互型席位）或对应席位类型标识。
+![从账户菜单打开 App Settings](../../assets/img/desktop/app_settings-open_menu.png)
 
-![在个人账户菜单中选择 App Settings 唤起设置面板](../../assets/img/desktop/app_settings-open_menu.png)
+设置完成后，点击左上角的 **Back to editor**。大多数更改在修改后立即自动保存；需要手动确认保存的地方在下文中有专门说明。
 
-配置完毕后，点击面板左上角的 **Back to editor**（返回编辑器）即可无缝切回工作流画布。面板中的绝大多数修改在点击后即时自动保存生效；少数需要重启引擎的配置在下文会有特别提示。
+!!! note
 
-!!! note "应用设置与编辑器设置的职责边界"
+    应用设置 (App Settings) 与编辑器的 **Settings** 菜单不同。后者用于配置引擎和编辑器——例如画布主题、自动保存、API 密钥和机密信息、MCP 服务器、节点库设置——其详细说明请参阅[编辑器概览 (Editor overview)](../editor/index.md#settings)。只有 Griptape Nodes Desktop 才拥有 App Settings；如果您自行运行引擎并在浏览器中使用编辑器，请改为参阅[引擎配置 (Configuration)](../configuration.md)。
 
-    应用设置（App Settings）并不等同于编辑器菜单栏中的 **Settings**。编辑器顶部的 Settings 面板负责配置引擎与画布运行时的行为——画布主题配色、自动保存周期、API 密钥与 Secrets、MCP 服务器、算子库参数等，详见 [编辑器总览手册](../editor/index.md#settings)。
+## 常规 (General) {: #general }
 
-    应用设置面板是 Griptape Nodes Desktop 桌面客户端所**独占**的；如果你是通过命令行单独运行引擎并在 Web 浏览器中打开在线编辑器，请参阅 [系统配置完全手册](../configuration.md)。
+![General 部分](../../assets/img/desktop/app_settings-general.png)
 
----
+**Confirm before closing** 会在您退出应用时显示确认对话框。退出应用会停止引擎，从而取消所有正在运行的任务，因此如果您经常运行耗时较长的工作流，建议保持开启此项。
 
-## 常规设置 (General)
+## 外观 (Appearance) {: #appearance }
 
-![常规设置模块](../../assets/img/desktop/app_settings-general.png)
+![Appearance 部分](../../assets/img/desktop/app_settings-appearance.png)
 
-- **Confirm before closing (关闭前弹窗确认)**：在彻底退出桌面应用程序时弹出二次确认对话框。关闭桌面端会同时强行终止内置的执行引擎守护进程，进而导致所有正在执行的耗时计算被直接掐断。若经常运行长时渲染或深度推理工作流，强烈建议保持开启。
+**Theme** 将应用程序边框设置为 **Light**（浅色）、**Dark**（深色）或 **System**（跟随操作系统设置）。
 
----
+**Show system monitor** 会在主导航栏下方添加一个状态条，每秒更新显示实时的 CPU、内存和 GPU 利用率。当您运行本地模型并希望查看硬件资源是否还有富余时，这非常实用。
 
-## 外观主题与系统监控 (Appearance)
+## 工作区与节点库 (Workspace & Libraries) {: #workspace-libraries }
 
-![外观主题设置模块](../../assets/img/desktop/app_settings-appearance.png)
+![Workspace & Libraries 部分](../../assets/img/desktop/app_settings-workspace_libraries.png)
 
-- **Theme (窗口主题)**：设置桌面客户端主外壳的视觉主题：**Light**（浅色）、**Dark**（深色）或 **System**（跟随操作系统全局外观）；
-- **Show system monitor (显示系统资源监控条)**：在主导航栏下方追加一条实时硬件性能指示条，每秒高频刷新呈现 CPU、内存 (RAM) 以及独立显卡 (GPU) 的显存与负载占用率。当你脱机运行本地大型扩散模型（如 SDXL/FLUX）或大语言模型（如 Ollama）时，该监控条能帮助你即时洞察硬件显存是否已逼近极限。
+**Workspace Directory** 是 Griptape Nodes 存储您的[项目文件 (project files)](../../glossary.md#project-files) 和[生成资产 (generated assets)](../../glossary.md#generated-assets) 的位置。使用 **Browse** 可以选择其他文件夹。更改此目录不会移动您现有的文件，因此请将其指向一个您能够再次找到的文件夹。有关引擎如何使用工作区，请参阅[工作区 (Workspace)](../projects/workspace.md)。
 
----
+**Import existing configuration** 会打开 **Import Configuration** 对话框，它会在常规位置搜索您此前自行安装和配置的引擎所留下的 Griptape Nodes 配置。在 **Select configuration to import** 下选择所需的配置后，桌面应用就会采用其设置（包括其工作区目录），从而免去您重新输入的麻烦。如果未自动找到任何配置，可以使用 **Browse for config file** 或 **Scan home directory**。
 
-## 工作区与扩展算子库 (Workspace & Libraries)
+**Additional Libraries** 可在内置节点库之外安装可选的附加节点库：
 
-![工作区与扩展算子库设置模块](../../assets/img/desktop/app_settings-workspace_libraries.png)
+- **Install Griptape Nodes Diffusers Library** — 使用 Diffusers 进行媒体生成。它需要性能强劲的计算机，且部分模型需要支持 CUDA 的 NVIDIA GPU。
 
-- **Workspace Directory (工作区物理目录)**：Griptape Nodes 在本地存储[项目工程文件](../../glossary.md#project-files)与[生成的多媒体资产](../../glossary.md#generated-assets)的根路径。点击 **Browse** 可以重定向到其他磁盘或网络挂载盘。修改工作区路径**不会自动搬家移动现存的文件**，因此请确保选择一个能够长久稳定访问的目录；
-- **Import existing configuration (导入已有配置)**：在系统中深度扫描查找本机可能曾经手动安装过的历史 Griptape Nodes 引擎配置，一键继承原有的工作区路径与历史设置，免去重复配置的麻烦；
-- **Additional Libraries (扩展算子库一键装配)**：
-    - **Install Griptape Nodes Diffusers Library**：安装官方基于 Hugging Face Diffusers 的专业多媒体生成算子库（推荐具备强大 NVIDIA 独立显卡且正确安装了 CUDA 驱动的高性能机器配置）；
-    - **Install Griptape Cloud Library**：安装用于直连 Griptape Cloud 各类云端能力的官方算子库。
+该节点库随后也可以从 **Manage → Library Management** 进行安装；请参阅[节点库 (Libraries)](../libraries.md)。
 
-> **重要提示**：本模块中的各项修改在点击底部的 **Apply Changes (应用变更)** 按钮后才会真正生效！点击后客户端会自动安全重启底层执行引擎。请在应用前先保存好当前正在编辑的工作流。
+此部分中的任何更改只有在您点击 **Apply Changes** 后才会生效，该操作会停止引擎、重新配置并再次启动它。请务必先保存您的工作流。
 
----
+## 引擎 (Engine) {: #engine }
 
-## 执行引擎通信配置 (Engine)
+![Engine 部分](../../assets/img/desktop/app_settings-engine.png)
 
-![引擎通信设置模块](../../assets/img/desktop/app_settings-engine.png)
+!!! note
 
-!!! note "仅在许可证激活模式下可见"
+    此部分仅在您使用许可证密钥激活时才会显示，此时应用程序处于直接引擎连接模式。如果您使用 Griptape 账户登录，则不会看到此部分——重启和管理引擎的操作位于 Engine 页面中。
 
-    本模块仅在客户端通过**许可证密钥 (License Key)** 激活时呈现（此时客户端处于与本地引擎 Direct WebSocket 直连模式）。若使用个人 Griptape 账号登录，该底层网络设置会被隐藏托管。
+**Direct Engine WebSocket URL** 是本地引擎绑定的地址，也是桌面应用直接与引擎通信时拨号连接的地址。默认值 `ws://127.0.0.1:18125` 是一个仅限本机访问的本地回环套接字。仅当您的引擎监听在其他地址时才需要修改它，修改后请重启引擎以使其生效。该连接在引擎端对应的是 `websocket_direct` 传输层；请参阅[传输层 (Transports)](../transports.md)。
 
-- **Direct Engine WebSocket URL**：本地执行引擎监听并绑定的本地回环 WebSocket 通信地址。出厂默认值为 `ws://127.0.0.1:18125`，这是仅限本机安全访问的回环套接字。修改后必须重启引擎生效。
+## 引擎访问令牌 (Engine Access Token) {: #engine-access-token }
 
----
+Griptape Nodes Desktop 会生成其所运行引擎接受的访问令牌。与任何引擎一样，它在每个直接连接上都要求提供该令牌或 Griptape Cloud 连接授权：包括编辑器自身、`websocket_direct`、`http_direct` 和 MCP。除非设置了 `GTN_REQUIRE_ENGINE_ACCESS_TOKEN=false`，否则仅凭位于同一台计算机上并不会自动放行连接。复制该令牌即可连接脚本、DCC 面板或 MCP 客户端；有关这些客户端如何使用它，请参阅[连接其他应用 (Connect Other Apps)](../mcp/external_clients.md#token)，有关它涵盖的传输层，请参阅[凭据 (Credentials)](../transports.md#credentials)。
 
-## 许可证授权管理 (License)
+眼睛图标按钮 (**Show token**) 可以显示令牌，**Copy** 可将其复制到剪贴板。**Regenerate** 会替换令牌并重启引擎：正在其上运行的任何工作流都会停止，且仍在使用旧令牌的任何应用都需要换用新令牌才能重新连接。
 
-![许可证管理模块](../../assets/img/desktop/app_settings-license.png)
+## 许可证 (License) {: #license }
 
-当企业采用许可证密钥统一纳管席位时，创作者在此处集中管理本地保存的各项授权凭据。每一个激活过的席位均呈现为一张卡片，清晰展示企业组织归属、License ID、席位类型（如 Interactive 交互席位）与截止过期时间，当前正在使用的席位会打标高亮 **Active** 徽标：
+![License 部分](../../assets/img/desktop/app_settings-license.png)
 
-- 点击铅笔图标可为许可证修改更友好的本地备注别名；
-- 点击 **Remove** 可在当前机器上注销解除该授权；
-- 点击切换另一个席位为活跃席位会自动重启引擎以刷新权限策略；
-- **Griptape Server Endpoint**：配置私有化部署时企业内网 [Admin Server 管理服务器](../../enterprise/admin_server.md) 的内网代理根地址（默认公网为 `https://cloud.griptape.ai`）；
-- 若需追加新授权，直接在输入框中粘贴管理员提供的 Token 并点击 **Add & Activate**。
+如果您的组织使用许可证密钥运行 Griptape Nodes，您可以在此部分管理它们。每个已激活的许可证都会显示为一张卡片，包含其所属组织、许可证 ID、类型和到期日期，当前正在使用的许可证还会带有一个 **Active** 徽章。点击铅笔图标可以为它指定一个更易辨识的名称，或点击 **Remove** 在当前计算机上停用它。将另一个许可证设为活动许可证会重启引擎。
 
-详尽激活指导请参阅 [使用企业管理服务器激活全流程](../../enterprise/using_the_admin_server.md)。
+当有活动许可证时，会显示 **Griptape Server Endpoint**。它将桌面应用和引擎指向私有化部署 (on-premises) 的 Griptape 服务器以处理云端和许可证请求，而不使用默认的 `https://cloud.griptape.ai`。编辑后请点击 **Save**，然后重启引擎。
 
----
+当有活动许可证时，还会显示 **Route HTTPS traffic through this server**。该选项默认关闭，开启后会通过非默认的服务器端点路由 HTTPS 流量。有关环境要求和设置步骤，请参阅[通过管理服务器路由 HTTPS 流量 (Route HTTPS traffic through the Admin Server)](../../enterprise/using_the_admin_server.md#route-https-traffic-through-the-admin-server)。
 
-## 日志审计与故障排查 (Logging and Diagnostics)
+若要添加另一个密钥，请将其粘贴到输入框中并点击 **Add & Activate**。
 
-![日志与诊断设置模块](../../assets/img/desktop/app_settings-logging.png)
+有关完整的激活演练指南，请参阅[使用管理服务器 (Using the Admin Server)](../../enterprise/using_the_admin_server.md)。负责签发密钥的管理员应从[管理仪表板 (Admin Dashboard)](../../enterprise/admin_dashboard.md) 开始阅读。
 
-在向 IT 管理员或官方社区反馈缺陷前，请提前开启以下日志开关以完整复现报错轨迹：
+## 日志与诊断 (Logging and Diagnostics) {: #logging-and-diagnostics }
 
-- **Write engine logs to file (将引擎日志落盘写入文件)**：将底层执行引擎的标准输出流实时写入日志文件，单文件达到 10MB 时自动回滚轮转；
-- **Write application logs to file (将应用与前端日志落盘)**：持久化记录桌面外壳与前端编辑器的操作日志，达到 10MB 自动轮转。点击 **Export** 支持按当前会话或特定时间窗口导出整包日志；
-- **Log Retention (日志保留生命周期)**：设置过期日志文件的自动清理周期，支持按天 (Days)、月 (Months) 或年 (Years) 自动轮转淘汰（默认保留 7 天）。勾选 **Don't delete log files** 则永久保存不清理。
+![Logging and Diagnostics 部分](../../assets/img/desktop/app_settings-logging.png)
 
-排错技巧详见 [故障排错指南 (Troubleshooting)](../../troubleshooting.md)。
+在复现您想要报告的问题之前，请先开启这些选项。
 
----
+- **Write engine logs to file** — 将引擎输出保存到日志文件中。文件每达到 10MB 会自动轮转。开启此项后，您还可以从 Engine 页面导出引擎日志。
+- **Write application logs to file** — 保存桌面应用程序和编辑器日志，同样每 10MB 自动轮转。点击 **Export** 时会询问您是要导出当前会话还是特定时间范围的日志，随后将日志写入文件，方便您作为附件添加到 Bug 报告中。
+- **Log Retention** — 在自动删除日志文件之前保留它们的时长。选择一个数字和单位（**Days**、**Months** 或 **Years**）；默认为 7 天。勾选 **Don't delete log files** 可永久保留日志。
 
-## 客户端自动升级管理 (Updates)
+获取日志后如何排查问题，请参阅[故障排除 (Troubleshooting)](../../troubleshooting.md)。
 
-![更新偏好设置模块](../../assets/img/desktop/app_settings-updates.png)
+## 更新 (Updates) {: #updates }
 
-- **Current Version**：显示当前正在运行的客户端版本号；点击 **Check for Updates** 能够即刻发起一次全量更新探测；
-- **Update Behavior (更新行为偏好)**：
+![Updates 部分](../../assets/img/desktop/app_settings-updates.png)
 
-| 选项设置 | 触发行为与更新逻辑 |
-| :--- | :--- |
-| **Auto-Update (全自动更新)** | 在客户端每次启动引导时，后台自动静默下载并平滑安装最新版本。 |
-| **Prompt for Update (弹窗提醒)** | **出厂默认模式**。当检测到可用更新时，在界面顶部呈现温和的横幅通知，由用户决定何时更新。 |
-| **Silence Updates (静默免打扰)** | 完全关闭所有自动轮询与横幅提示。用户依然可以随时手动点击 Check for Updates 进行升级。 |
+**Current Version** 显示您当前运行的桌面应用版本，**Check for Updates** 会立即检查是否有新版本，而不必等到下次启动应用。
 
-- **Show release notes after updates (升级后展示发行说明)**：客户端自动升级重启后，自动弹窗呈现新版本的更新日志速览。
+**Update Behavior** 控制发现更新时的处理方式：
 
-!!! note "“Updates are disabled by your organization” 提示说明"
+| 设置                  | 作用                                                                     |
+| --------------------- | ------------------------------------------------------------------------ |
+| **Auto-Update**       | 在启动时自动下载并安装更新。                                             |
+| **Prompt for Update** | 当有可用更新时显示通知横幅。这是默认设置。                               |
+| **Silence Updates**   | 跳过自动更新检查和通知。您仍然可以手动运行 **Check for Updates**。       |
 
-    如果你的界面上呈现该提示，说明企业 IT 管理员已通过[操作系统级策略文件 policy.json](../../enterprise/disabling_app_updates.md) 彻底接管并禁用了客户端的自动更新机制。此时 **Check for Updates**、**Update Behavior** 与 **Release Channel** 均会被强制置灰禁用，软件版本由企业 IT 集中统一部署。
+**Show release notes after updates** 会在应用完成自我更新后显示变更摘要。
 
-### 发布通道切换 (Release Channels)
+!!! note "Updates are disabled by your organization"
 
-**Release Channel** 允许创作者自由选择桌面客户端接入哪一个软件发布轨道：
+    看到此消息意味着管理员已通过[计算机级策略文件 (machine-level policy file)](../../enterprise/disabling_app_updates.md) 禁用了应用更新。此时 **Check for Updates**、**Update Behavior** 和 **Release Channel** 均不可用。**Show release notes after updates** 依然可用。
 
-![发布通道下拉菜单，包含 Stable 稳定版与 Nightly 每夜构建版](../../assets/img/desktop/app_settings-release_channel.png)
+### 发布通道 (Release channels) {: #release-channels }
 
-| 发布通道 | 适合人群与软件特性 |
-| :--- | :--- |
-| **Stable (正式稳定版)** | **出厂默认通道**。经过全套自动化测试套件与安全审查的官方正式版本，推荐生产级工作流使用。 |
-| **Nightly (每夜前沿版)** | 每日自动化编译发布的最新实验版本，内置最新的开发期引擎内核与前沿实验功能。版本号类似 `0.22.0-nightly.20260611.123`。官方仅保留最近 14 天的 Nightly 归档。 |
+**Release Channel** 用于选择桌面应用更新到的构建通道。
 
-!!! warning "Nightly 通道的风险防范"
+![显示 Stable 和 Nightly 的 Release Channel 下拉菜单](../../assets/img/desktop/app_settings-release_channel.png)
 
-    Nightly 构建版直接切自分支的最新研发提交，未经完整的生产回归测试，可能包含未知的缺陷甚至中途被废弃的半成品特性。**严禁在商业核心生产项目中盲目使用 Nightly 通道**！使用该通道时请高频保存工作流快照。
+| 通道        | 您将获得的版本                                                                                                                               |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Stable**  | 经过测试的稳定版。这是默认选项，除非您有特殊理由需要使用 Nightly，否则都应选择此项。                                                         |
+| **Nightly** | 每天发布的最新构建版本，随桌面应用一起打包了预发布版的引擎和编辑器构建。版本号形如 `0.22.0-nightly.20260611.123`。                           |
 
-通道切换在下一次触发更新检测时自动生效（下次冷启动、后台周期探测或手动点击 Check for Updates 时）。**整个过程完全无需重新下载完整安装包**，且从 Nightly 降级切回 Stable 同样原生平滑支持。切换通道**绝对不会删除或破坏你的任何本地工作区工程、工作流或历史设置**。
+Nightly 构建每天发布一次，且仅保留最近的 14 个构建版本，因此如果某个 Nightly 安装环境搁置超过两周未更新，下次更新时将会直接跨越多个版本。
 
----
+!!! warning
 
-## 凭据、数据路径与环境快照 {: #app-data-locations }
+    Nightly 构建直接切自最新的开发分支，而非经过完整测试的发布版本。它们可能包含 Bug、未完成的功能以及随后可能被回滚的更改。请勿将 Nightly 用于生产工作，如果您确实在运行它，请务必频繁保存您的工作流。
 
-- **Griptape Cloud API Key**：客户端自动为你申请绑定的云端 API 凭据（默认隐藏）。点击 **Show** 可明文查看，点击 **Copy** 可复制到剪贴板中供外部终端脚本复用；
-- **App Data Locations**：客户端自身运行时持久化数据的操作系统物理落盘目录（点击 **Open** 可直接在系统文件管理器中打开定位）；
-- **Environment Information (系统环境信息快照)**：一键抓取并汇编当前客户端的完整底层运行环境体检报告：包括应用版本与构建号、内置编辑器版本、内置 Python 解释器路径及其全量已装 Pip 依赖包、操作系统架构等。点击 **Copy** 或 **Export...** 可以导出该报告，在向社区提交 Bug 时附上该快照能大幅提升排障速度。
+切换通道会在下一次检查更新时生效——无论是下次启动应用、后台每隔几小时运行一次的定期检查，还是您点击 **Check for Updates** 的那一刻。您无需重新安装应用，而且即使 **Stable** 的版本号低于您当前所处的 Nightly 版本，切回 **Stable** 也能正常工作。无论怎样切换，您的工作区、工作流和设置都保持不变。
+
+如果您是自行安装引擎而不是使用桌面应用，与之对应的是 [FAQ](../../faq.md#how-can-i-test-out-unreleased-features) 中介绍的预发布引擎通道。
+
+## Griptape Cloud API 密钥 (Griptape Cloud API Key) {: #griptape-cloud-api-key }
+
+![Griptape Cloud API Key 和 App Data Locations 部分](../../assets/img/desktop/app_settings-api_key_data_locations.png)
+
+这是桌面应用为您自动配置的 API 密钥，默认处于隐藏状态。点击 **Show** 可显示密钥，点击 **Copy** 可将其复制到剪贴板——当您希望在手动安装的引擎或脚本中使用同一个密钥时非常方便。请像保管密码一样妥善保管它。此部分仅在应用为您分配了密钥时才会显示，因此如果您是通过许可证密钥激活而不是登录账户，则不会看到此部分。
+
+## 应用数据位置 (App Data Locations) {: #app-data-locations }
+
+桌面应用存放其自身数据的目录，与您的工作区相互独立。点击 **Open** 可在 Finder、文件资源管理器 (Explorer) 或您的文件管理器中打开对应的文件夹。日志文件不存放在此处；如需导出日志，请从[日志与诊断](#logging-and-diagnostics)导出，或者对于引擎日志，请从 Engine 页面导出。
+
+## 环境信息 (Environment Information) {: #environment-information }
+
+![Environment Information 部分](../../assets/img/desktop/app_settings-environment_info.png)
+
+您当前运行环境的完整快照：包含桌面应用版本和构建号、内置的编辑器版本、Python 解释器及其已安装的包、Griptape Nodes 引擎版本和打包目录，以及您的操作系统平台详情。点击 **Refresh** 可重新读取该信息。
+
+点击 **Copy** 可将整份报告复制到剪贴板，点击 **Export...** 可将其保存为文件。在提交任何 Bug 报告时，请附上该信息。
